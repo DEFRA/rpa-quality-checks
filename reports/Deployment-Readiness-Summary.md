@@ -14,7 +14,7 @@ Source: [Cloud-Readiness-Assessment-ACA.md](./Cloud-Readiness-Assessment-ACA.md)
 | Containerizable runtime (`net10.0`, ASP.NET Core minimal hosting) | ✅ Pass |
 | Auth compatible with ACA (Entra ID, no Windows/Negotiate) | ✅ Pass |
 | SQL connectivity from a Linux container | ✅ Fixed (SQL auth + `Encrypt=True`, `Microsoft.Data.SqlClient`) |
-| Outbound mail without a UNC share | ✅ Fixed (`Mail:Host` required, authenticated SMTP) |
+| Outbound mail without a UNC share | ✅ Fixed (Microsoft Graph `sendMail` via managed identity) |
 | Safe to run with >1 replica / rolling revisions | ⚠️ **Still open** — see Section 2 |
 | Dockerfile / container build | ✅ **Done this session** — see Section 3 |
 | Infrastructure as Code | ✅ **Done this session** — see Section 4 |
@@ -77,7 +77,7 @@ Generating infra that matched the standard required the app to speak the same co
 1. **Run `Test-Templates.ps1` with a working Bicep CLI** before any `what-if`/deployment — not yet done in this session (see above).
 2. **Session-state distributed cache** (Section 2) — required before `minReplicas`/`maxReplicas` > 1.
 3. **Pending decisions** per `reports/Decisions-Required.md`: D-05 (DB migration tool), D-12 (cost ceiling), D-13 (RPO/RTO), D-15 (acceptable downtime) — referenced in `reports/Report-Status.md`, not re-litigated here. *(Note: `Decisions-Required.md`/`Capability-Matrix.yaml`/`Discovery-Dossier.md` were previously flagged in `reports/Report-Status.md` as logged-but-missing-on-disk; this summary does not regenerate them.)*
-4. **Provision a real SMTP relay** (SendGrid, Exchange Online, or Azure Communication Services Email) — the on-prem IIS SMTP pickup-directory mechanism this app's production environment previously relied on does not exist on Azure Container Apps.
+4. **Set up Graph mail** — create or choose the sending mailbox, grant the runtime managed identity Application `Mail.Send` through Exchange Online RBAC for Applications scoped to that mailbox, allow outbound HTTPS to `graph.microsoft.com`, then set `mailEnabled=true`. The on-prem IIS SMTP pickup directory does not exist on Azure Container Apps.
 5. **DBA must run `Grant-DatabaseAccess.sql`** against `QualityContext`, and the `PeopleContext` database owner must separately supply its own connection-string secret — neither happens automatically.
 6. Full details, required parameters, and step-by-step deployment checkpoints are in [`infra/README.md`](../../infra/README.md).
 
