@@ -130,8 +130,7 @@ and replace every `null`. The example contains no credentials.
 | `entraClientSecretName` | Existing owner-populated secret **name** in the new Key Vault, not a secret value or arbitrary URL. ACA resolves its versionless reference through the UAMI. |
 | `qualityConnectionStringSecretName` | Existing owner-populated Key Vault secret **name** holding the full `QualityContext` SQL-authentication connection string (see [Grant-DatabaseAccess.sql](./Grant-DatabaseAccess.sql)). Never a value or URL. |
 | `peopleConnectionStringSecretName` | Existing owner-populated Key Vault secret **name** holding the full `PeopleContext` connection string for the externally owned shared database. Never a value or URL. |
-| `mailPasswordSecretName` | Existing owner-populated Key Vault secret **name** holding the authenticated SMTP relay password/API key. Never a value or URL. |
-| `mailHost`, `mailPort`, `mailEnableSsl`, `mailUsername` | Authenticated SMTP relay (e.g. SendGrid, Exchange Online) connection details. There is **no pickup-directory fallback** - the on-prem IIS SMTP pickup-directory mechanism this app's production environment previously relied on does not exist on Azure Container Apps (no Windows Server/IIS role, no reachable UNC share); a real relay must be provisioned before go-live. |
+| `mailEnabled`, `mailSenderMailbox` | Email through Microsoft Graph using the runtime managed identity (`Mail__ManagedIdentityClientId` is set from it). No mail secret. Keep `mailEnabled` `false` until the Exchange Online mailbox exists and the identity's service principal has the Application `Mail.Send` role scoped to it (Exchange Online RBAC for Applications); do not also grant an unscoped Graph `Mail.Send`. `mailSenderMailbox` empty sends as each message's From address (`no-reply@rpa.gov.uk`). Needs outbound HTTPS to `graph.microsoft.com`. |
 | `basicAccessRole`, `bankTeamMemberRole`, `bankAdminRole`, `bankTeamLeaderRole`, `outboundTeamMemberRole`, `outboundTeamManagerRole`, `outboundAdminRole` | Exact approved production role values; all seven must be distinct Entra app-role token values (not display names). No default or guessed mappings. |
 | `auditNameClaimType` | Unique audit claim contract. No audit-name fallback. |
 | `containerSize` | Explicit supported CPU:memory pair, e.g. format `CPU:GiB`, selected from the Bicep allowed-values list. No default pair. |
@@ -215,8 +214,7 @@ values. Do not copy deployment history, environment dumps or credentials into Gi
    foundation's exact sign-in/sign-out callback URLs. Never reuse local test
    IDs implicitly.
 4. Populate the configuration secrets (`entraClientSecretName`,
-   `qualityConnectionStringSecretName`, `peopleConnectionStringSecretName`,
-   `mailPasswordSecretName`) in Key Vault through approved owner tooling and
+   `qualityConnectionStringSecretName`, `peopleConnectionStringSecretName`) in Key Vault through approved owner tooling and
    private access. Supply only secret **names** to application parameters,
    never values. Do not inspect/list secret values in logs.
 5. The DBA runs [Grant-DatabaseAccess.sql](./Grant-DatabaseAccess.sql) against
@@ -237,10 +235,12 @@ values. Do not copy deployment history, environment dumps or credentials into Gi
 7. Allow identity/RBAC propagation, then explicitly verify image pull, secret
    resolution and private service access. Do not use a fixed sleep as proof.
    Retry the failed stage only after its concrete prerequisite is satisfied.
-8. Provision a real authenticated SMTP relay (SendGrid, Exchange Online or
-   Azure Communication Services Email) before go-live. The on-prem IIS SMTP
-   pickup-directory mechanism this app's production environment previously
-   relied on cannot be recreated on Azure Container Apps.
+8. Provision the Exchange Online sending mailbox and scope the runtime
+   identity's Application `Mail.Send` role to it with Exchange Online RBAC for
+   Applications, then set `mailEnabled` to `true`. Test that sending as the
+   approved mailbox works and sending as another mailbox is refused. The
+   on-prem IIS SMTP pickup-directory mechanism cannot be recreated on Azure
+   Container Apps.
 9. Configure receiving-team operational alerts, notification routing and
    recovery procedures. No alert rules/action groups are generated here.
 

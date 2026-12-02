@@ -31,8 +31,6 @@ the secret name (Key Vault secret names cannot contain `:`), e.g. a secret named
 | `AzureAd--ClientSecret` | `AzureAd:ClientSecret` |
 | `ConnectionStrings--QualityContext` | `ConnectionStrings:QualityContext` |
 | `ConnectionStrings--PeopleContext` | `ConnectionStrings:PeopleContext` |
-| `Mail--Username` | `Mail:Username` |
-| `Mail--Password` | `Mail:Password` |
 
 The app's managed identity needs the **Key Vault Secrets User** RBAC role on
 the vault (RBAC authorization model, not legacy access policies).
@@ -72,10 +70,11 @@ for local development and a confirmed single-replica deployment.
 | `Authorization:OutboundAdminRole` | Approved app-role value for OC Admin |
 | `ConnectionStrings:QualityContext` | Azure SQL connection string, SQL authentication (`User ID`/`Password` from the deployment secret store) with `Encrypt=True`; schema/audit contracts unchanged. **Windows Integrated Security is not supported** on Azure Container Apps' Linux containers and must not be used |
 | `ConnectionStrings:PeopleContext` | Azure SQL connection string for the shared staff-number to display-name lookup database; same SQL-authentication + `Encrypt=True` requirement as `QualityContext` |
-| `Mail:Host` | Authenticated SMTP relay/API host (e.g., SendGrid, Exchange Online). There is **no pickup-directory fallback** - UNC-based mail delivery is not supported on Azure Container Apps |
-| `Mail:Port` | SMTP submission port; defaults to `587` |
-| `Mail:EnableSsl` | Defaults to `true`; do not disable in production |
-| `Mail:Username` / `Mail:Password` | Authenticated SMTP relay credential from the deployment secret store |
+| `Mail:Enabled` | `true` sends email through Microsoft Graph; anything else (the default) sends nothing and logs a warning. Keep `false` until the mailbox and its Exchange authorisation exist |
+| `Mail:ManagedIdentityClientId` | Client ID (not object or resource ID) of the user-assigned managed identity that calls Graph. Required when enabled. There is no mail password and no fallback to developer credentials |
+| `Mail:SenderMailbox` | Exchange Online mailbox the mail is sent as. Empty uses each message's From address (`no-reply@rpa.gov.uk`), which must then also be inside the Exchange authorisation scope |
+
+Mail is sent with Graph `sendMail` (HTTP 202 means accepted, not delivered), with a 30-second limit and no retry. A failed send throws to the caller, as the SMTP send did. The platform needs outbound HTTPS to `graph.microsoft.com` and Exchange Online RBAC for Applications with the Application `Mail.Send` role scoped to the sending mailbox(es). Do not also grant an unscoped Graph `Mail.Send`. Attachments are not supported (none are used today).
 
 > **Data layer - EF Core 10:** `QualityContext`/`PeopleContext` now run on Entity Framework Core 10 with
 > `Microsoft.Data.SqlClient`, so the EF6 provider limitation no longer applies and Microsoft Entra ID /

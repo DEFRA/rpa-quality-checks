@@ -20,7 +20,7 @@ RPA.QualityPortal supports human quality checking and re-checking of bank accoun
 
 **IDT runtime services and the IDT Security database are removed from the current registration/project configuration.** `IRoleManager` now checks token claims; it does not administer IDT or Entra roles. Access administration is external: the Access view is informational and its old POST returns **410 Gone after authorization and antiforgery checks**. There is **no automatic migration of IDT users, roles or assignments**.
 
-Migration work remains around SQL connectivity, Windows-oriented mail pickup, server-local session state and production deployment acceptance. This report does not certify tenant setup, deployment readiness or operational feature parity.
+Migration work remains around SQL connectivity, server-local session state and production deployment acceptance (mail now uses Microsoft Graph). This report does not certify tenant setup, deployment readiness or operational feature parity.
 
 ## Service Dependencies
 
@@ -41,21 +41,21 @@ Evidence: [QualityContext](../RPA.QualityPortal/RPA.QualityPortal/DAL/QualityCon
 
 ### Messaging
 - No message broker, queue consumer or background message-dispatch infrastructure was identified.
-- Email is sent synchronously through `System.Net.Mail.SmtpClient`, either to a configured SMTP host or to a pickup directory. This is not an implemented Azure Service Bus/Storage Queue integration.
+- Email is sent synchronously through Microsoft Graph `sendMail` using a managed identity (disabled unless `Mail:Enabled` is true). This is not an implemented Azure Service Bus/Storage Queue integration.
 
 Evidence: [SendService](../RPA.QualityPortal/RPA.QualityPortal/Services/SendService.cs).
 
 ### Storage
 - Static assets are served from `wwwroot`.
 - `Files` content, including an accreditation workbook, is copied to output/publish by the project. Its presence does not make the excluded accreditation controller active.
-- Default mail delivery depends on a Windows UNC pickup directory when `Mail:Host` is empty.
+- Mail delivery no longer depends on a UNC pickup directory; it needs only outbound HTTPS to Microsoft Graph and a scoped `Mail.Send` grant.
 - Multi-step workflow objects live by reference in **process-local IMemoryCache**, keyed by a separate session cookie, with a 480-minute sliding cache expiry. No distributed session store is registered.
 
 Evidence: [project content rules](../RPA.QualityPortal/RPA.QualityPortal/RPA.QualityPortal.csproj), [session store](../RPA.QualityPortal/RPA.QualityPortal/Infrastructure/SessionStore.cs), [mail settings](../RPA.QualityPortal/RPA.QualityPortal/appsettings.json).
 
 ### APIs and External Integrations
 - **Entra OIDC**: Browser authorization redirect and server-side protocol interaction handled by the identity middleware.
-- **Email delivery**: `EmailService` builds notifications; `SendService` delivers over SMTP or writes pickup files. Recipient/business data comes from portal/People data.
+- **Email delivery**: `EmailService` builds notifications; `SendService` delivers through Microsoft Graph `sendMail`. Recipient/business data comes from portal/People data.
 - No application-owned REST client or Microsoft Graph role-management integration was identified in active registration/services. SQL, identity and mail are the demonstrated external integration boundaries.
 
 Evidence: [authentication registration](../RPA.QualityPortal/RPA.QualityPortal/Services/ApplicationServices.cs), [EmailService](../RPA.QualityPortal/RPA.QualityPortal/Services/EmailService.cs), [SendService](../RPA.QualityPortal/RPA.QualityPortal/Services/SendService.cs).
@@ -100,12 +100,12 @@ Evidence: [Program routing](../RPA.QualityPortal/RPA.QualityPortal/Program.cs), 
 
 ### Consumed Endpoints
 - The configured Entra authority supplies OIDC discovery/authorization/token endpoints through middleware; no tenant-specific endpoint values are reproduced here.
-- SMTP delivery uses `Mail:Host` and `Mail:Port`, or the pickup-directory alternative.
+- Graph delivery uses `Mail:Enabled`, `Mail:ManagedIdentityClientId` and `Mail:SenderMailbox`; there is no mail password.
 - Quality and People are database connections, not HTTP APIs. No BAQU ingestion API or in-app Graph administration endpoint is implemented in the inspected source.
 
 ### Asynchronous Communication
 - No broker-driven event flow or hosted background worker was identified in startup.
-- `SmtpClient.Send` runs inline; pickup files defer actual transport to infrastructure outside this application.
+- The Graph call runs inline (30 s timeout, no retry); HTTP 202 means accepted, not delivered.
 - Worker-log entities and historical shared-database producer descriptions do not establish an active in-process worker or a guaranteed asynchronous queue contract.
 
 ### Communication Diagram
@@ -117,8 +117,7 @@ graph LR
     P -->|OIDC middleware and token validation| E
     P -->|EF6 SQL reads and writes| Q[(Quality database)]
     P -->|Staff and manager lookup| D[(People database)]
-    P -->|Synchronous SMTP if configured| M[Mail relay]
-    P -->|Pickup files otherwise| F[Windows mail pickup share]
+    P -->|HTTPS, managed identity| M[Microsoft Graph sendMail]
     P -->|Multi-step workflow state| S[Process-local memory cache]
     I[Identity administrator] -->|External app-role assignments| E
 ```
@@ -130,7 +129,7 @@ The diagram deliberately omits the removed IDT Security database and unverified 
 ### Environment Variables
 - ASP.NET Core configuration is used, not legacy `Web.config` application settings. Hierarchical keys can be supplied externally with `__` replacing `:`; checked-in identity and role values are intentionally empty and cause startup to fail until supplied.
 - Required deployment keys include `AzureAd__Instance`, `AzureAd__TenantId`, `AzureAd__ClientId`, `AzureAd__ClientSecret`, `Identity__AuditNameClaimType`, both `ConnectionStrings__QualityContext` and `ConnectionStrings__PeopleContext`, and all seven `Authorization__...Role` keys.
-- `AzureAd__CallbackPath`, `Mail__Host`, `Mail__Port`, `Mail__PickupDirectory` and `ApplyMigrationsOnStartup` control callback, delivery and migration behavior. Standard environment selection governs `appsettings.{Environment}.json`.
+- `AzureAd__CallbackPath`, `Mail__Enabled`, `Mail__ManagedIdentityClientId`, `Mail__SenderMailbox` and `ApplyMigrationsOnStartup` control callback, delivery and migration behavior. Standard environment selection governs `appsettings.{Environment}.json`.
 - SQL/mail configuration is still present in base JSON and selected environment overlays; external configuration support does not mean all environment-specific values have been removed from source.
 
 Evidence: [deployment key table](../README.md), [startup validation](../RPA.QualityPortal/RPA.QualityPortal/Services/ApplicationServices.cs), [base settings](../RPA.QualityPortal/RPA.QualityPortal/appsettings.json).
@@ -157,7 +156,7 @@ Evidence: [AuditIdentity](../RPA.QualityPortal/RPA.QualityPortal/Services/AuditI
 ### Containerization
 - **Dockerfile / Compose**: None found in the assessed application folder.
 - **Base Image / Exposed Ports**: No container definition to assess.
-- .NET 10 removes the former framework-only hosting constraint, but does not prove Linux/container compatibility: Integrated Security, UNC pickup delivery and local state still need target-specific design and validation.
+- .NET 10 removes the former framework-only hosting constraint, but does not prove Linux/container compatibility: Integrated Security and local state still need target-specific design and validation.
 
 ### Kubernetes/Helm
 - **Manifests / Helm Charts**: None found in the assessed application folder. No cluster deployment was inspected or performed.
@@ -199,7 +198,7 @@ Evidence: [authentication HTTP tests](../RPA.QualityPortal/RPA.QualityPortal.Tes
 ### Observations
 - No tests were run to author this documentation. The README contains focused build/test instructions, not a result for this assessment.
 - The HTTP fixture verifies rejection of an Admin Access POST without an antiforgery token; the controller's source returns 410 only after the existing access/antiforgery requirements are met. Do not equate every POST response with 410.
-- Real tenant sign-in, emitted staff claim, app-role assignments, People resolution, audit persistence, SMTP/pickup delivery, SQL migrations and multi-instance operation remain deployment acceptance checks.
+- Real tenant sign-in, emitted staff claim, app-role assignments, People resolution, audit persistence, Graph mail delivery, SQL migrations and multi-instance operation remain deployment acceptance checks.
 
 ## Points of Attention for Multi-Cloud/Azure Migration
 
@@ -209,7 +208,7 @@ Evidence: [authentication HTTP tests](../RPA.QualityPortal/RPA.QualityPortal.Tes
 - No active IDT database migration is required by the runnable authentication implementation. Identity administrators must separately approve/provision Entra role values and assignments; there is no automated IDT conversion.
 
 ### Hardcoded Configurations
-- Base/environment JSON still contains environment-specific database locations and a Windows mail pickup path; exact values are intentionally not repeated.
+- Base/environment JSON still contains environment-specific database locations; mail settings no longer hold a host or pickup path; exact values are intentionally not repeated.
 - Integrated Security and disabled People SQL encryption are target-portability/hardening concerns.
 - `SessionStore` fixes workflow expiry at 480 minutes; workflow state is local to one process and differs from the authentication cookie's lifetime. Instance restarts or cross-instance requests can lose that state.
 
@@ -227,7 +226,7 @@ Evidence: [settings](../RPA.QualityPortal/RPA.QualityPortal/appsettings.json), [
 3. **Validate the target host**: configure .NET 10 hosting, public HTTPS callback and trusted proxy behavior; disable IIS Windows Authentication if IIS is used. Provision persistent shared Data Protection keys and plan ticket expiry/revocation.
 4. **Design multi-instance state deliberately**: use an explicitly validated affinity/single-instance strategy initially or redesign the object-reference workflow store for distributed persistence. Sharing Data Protection keys alone does not share session objects.
 5. **Harden and prove SQL connectivity**: externalize both connections, choose approved target authentication, enable validated TLS, and test Quality/People queries and audit writes. Review EF6 schema deployment/rollback and confirm other database writers before any breaking schema change.
-6. **Replace or validate pickup delivery**: choose a supported mail relay or delivery service and validate network access, TLS/authentication requirements and notifications. The current network branch only sets SMTP host/port; it does not explicitly configure credentials or TLS.
+6. **Complete Graph mail setup**: arrange the sending mailbox, scope Application `Mail.Send` to it with Exchange Online RBAC for Applications, allow outbound HTTPS to `graph.microsoft.com`, and validate notifications end to end.
 7. **Establish reproducible release evidence**: run the existing focused tests, then appropriate regression/live acceptance tests; record real results and coverage separately. Validate CSV exports, re-check/challenge workflows, locks and notifications. Keep excluded accreditation work outside production scope until separately reviewed.
 8. **Review retained dependencies/artifacts separately**: perform a current dependency/browser-library scan and assess cleanup without carrying historical AppCAT issue counts forward as current findings.
 

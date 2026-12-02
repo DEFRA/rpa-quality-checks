@@ -169,11 +169,11 @@ Of the 70 raw incidents, **~17% (12 incidents: `HTTP.0001` + `Local.0006` + 2 of
 | Containerizable runtime (no `System.Web`, Linux-compatible TFM) | ✅ Pass — already `net10.0`, ASP.NET Core minimal hosting | No |
 | Authentication compatible with ACA (no Windows/Negotiate dependency) | ✅ Pass — Entra ID/Microsoft.Identity.Web already wired; `Identity.0002` hit is a test assertion confirming this, not a regression | No |
 | SQL connectivity works from a Linux container | ❌ Fail today — Integrated Security connection strings | **Yes — must fix before first ACA deployment to Azure SQL** |
-| Outbound mail works without a UNC file share | ❌ Fail today — UNC pickup-directory fallback | **Yes — must fix before first ACA deployment** |
+| Outbound mail works without a UNC file share | ✅ Fixed — Graph `sendMail` via managed identity (needs mailbox + scoped Exchange RBAC at deploy time) | Resolved in code |
 | Safe to run with >1 replica / rolling revisions | ❌ Fail today — process-local `IMemoryCache` for workflow state | Only if `minReplicas` > 1 is required at launch; acceptable to defer if a single-replica launch is approved |
 | No Dockerfile / container build exists yet | ⚠ Not yet created | Required for Phase 3 (Infrastructure Generation), not scored by this Cloud Readiness scan |
 
-**Overall:** No code-architecture rewrite is required to reach ACA — the heavy lifting (framework upgrade, MVC→ASP.NET Core port, Windows/IDT auth→Entra ID) is already done. The remaining cloud-readiness gap is narrow and concrete: **swap SQL Integrated Security for Entra ID/managed-identity auth, replace the UNC-based mail pickup path with a managed SMTP relay/email API, and move multi-step workflow state to a distributed cache before scaling beyond one replica.**
+**Overall:** No code-architecture rewrite is required to reach ACA — the heavy lifting (framework upgrade, MVC→ASP.NET Core port, Windows/IDT auth→Entra ID) is already done. The remaining cloud-readiness gap is narrow and concrete: **swap SQL Integrated Security for Entra ID/managed-identity auth, replace the UNC-based mail pickup path with Microsoft Graph mail (done), and move multi-step workflow state to a distributed cache before scaling beyond one replica.**
 
 ## 7. Remediation status (updated 2026-11-13)
 
@@ -181,8 +181,8 @@ Per user direction, the following findings were implemented; `SMTP.0001` was fol
 
 | Rule | Decision | Status | What changed |
 |---|---|---|---|
-| `Local.0002` | Proceed with recommended fix | ✅ **Fixed** | [`SendService.cs`](</RPA.QualityPortal/RPA.QualityPortal/Services/SendService.cs>) now requires `Mail:Host` and throws a clear configuration error instead of silently falling back to the UNC pickup directory; `PickupDirectory` removed from all `appsettings*.json` |
-| `SMTP.0001` (bundled with `Local.0002`) | — | ✅ **Hardened, rule still fires (expected)** | `SendService.cs` now supports authenticated SMTP (`Mail:Username`/`Mail:Password`/`Mail:EnableSsl`, default port `587`). The rule itself can't be "resolved" — it flags any `SmtpClient` usage — but the underlying ACA-unreachable pickup-directory risk is gone |
+| `Local.0002` | Proceed with recommended fix | ✅ **Fixed** | [`SendService.cs`](</RPA.QualityPortal/RPA.QualityPortal/Services/SendService.cs>) now sends through Microsoft Graph `sendMail` with a managed identity (following the Claim Statements CR#1 pattern); the SMTP host and pickup directory are removed from all `appsettings*.json` |
+| `SMTP.0001` (bundled with `Local.0002`) | — | ✅ **Resolved** | `SendService.cs` no longer uses `SmtpClient`; it calls Graph `sendMail` over HTTPS with `ManagedIdentityCredential` (`Mail:Enabled`, `Mail:ManagedIdentityClientId`, `Mail:SenderMailbox`). `System.Net.Mail.MailMessage` remains only as the message model. No SMTP credentials exist |
 | `Identity.0002` | Proceed with recommended fix | ✅ **Confirmed false positive, no code change** | Re-verified: the flagged line asserts the Negotiate scheme is absent. Kept as a regression guard |
 | `Database.0003` | Proceed with recommended fix | ✅ **Fixed** | [`AccessService.cs`](</RPA.QualityPortal/RPA.QualityPortal/Services/AccessService.cs>) and [`IdtRoleClaimsTransformation.cs`](</RPA.QualityPortal/RPA.QualityPortal/Infrastructure/IdtRoleClaimsTransformation.cs>) now use `Microsoft.Data.SqlClient` (package added to the csproj); rule no longer fires |
 | `Security.0003` | Proceed with recommended fix | ✅ **Confirmed false positive, no code change** | `"AzureAd:ClientSecret"` is a config-key name, not a literal secret; deferred to Phase 3 Key Vault wiring per README |
@@ -207,7 +207,7 @@ Build (`dotnet build`) succeeded for both projects, and the full test suite pass
 
 Two new, expected findings appeared as a side effect of the fixes (not regressions):
 - **`Perf.0001`** (Optional, 2 incidents, `AccessService.cs`) — pre-existing synchronous ADO.NET calls, now visible to AppCAT's analyzer because they run through `Microsoft.Data.SqlClient`. Low priority; this code path serves the already-retired (410 Gone) IDT Access-change endpoint.
-- **`Security.0004`** (Potential, 2 incidents, `SendService.cs`) — flags the new SMTP username/password credential support added for `SMTP.0001`/`Local.0002`. By design: the password is read from `IConfiguration` (Key Vault-backed in Azure), not hardcoded, matching this app's existing secret-handling convention.
+- **`Security.0004`** (Potential, 2 incidents, `SendService.cs`) — flagged the earlier SMTP username/password support. Superseded: the mail password and its Key Vault secret were removed when mail moved to Graph with a managed identity. Re-run the scan to confirm.
 
 Raw verification report: [`.github/modernize/assessment/reports/report-20261113144203/report.json`](</.github/modernize/assessment/reports/report-20261113144203/report.json>).
 
@@ -216,7 +216,7 @@ Raw verification report: [`.github/modernize/assessment/reports/report-202611131
 1. Resolve the remaining PENDING decisions that gate further work: **D-05** (DB migration tool — default guess Azure DMS, awaiting confirmation), **D-12** (cost ceiling), **D-13** (DR RPO/RTO), **D-15** (acceptable downtime).
 2. When ready, decide on `Scale.0001` (Blob Storage + Azure CDN/Front Door for static content) and the deferred `Cache.0001`/`HTTP.0001`/`Local.0006` items.
 3. Local developers must now supply their own `ConnectionStrings:QualityContext`/`PeopleContext` (e.g., via `dotnet user-secrets` or an untracked `appsettings.Development.json`) since the checked-in values are intentionally blank — this is a deliberate behavior change, not a gap.
-4. Proceed to `/Phase3-GenerateInfra` with the SQL-authentication (not managed-identity) and SMTP-relay requirements as explicit infra inputs (Key Vault secrets + ACA secret references for `ConnectionStrings:*` and `Mail:Username`/`Mail:Password`).
+4. Proceed to `/Phase3-GenerateInfra` with the SQL-authentication (not managed-identity) and Graph-mail requirements as explicit infra inputs (Key Vault secrets + ACA secret references for `ConnectionStrings:*`; `Mail__Enabled`, `Mail__ManagedIdentityClientId` and `Mail__SenderMailbox` as settings, with no mail secret).
 5. Track the EF6→EF Core migration (needed to unlock passwordless Managed Identity SQL auth) as a separate, future-dated improvement — out of scope for this pass.
 
 ---

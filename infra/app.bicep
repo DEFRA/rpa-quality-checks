@@ -55,22 +55,11 @@ param qualityConnectionStringSecretName string
 @maxLength(127)
 param peopleConnectionStringSecretName string
 
-@description('Name of the owner-populated Key Vault secret holding the authenticated SMTP relay password/API key.')
-@minLength(1)
-@maxLength(127)
-param mailPasswordSecretName string
+@description('Send email through Microsoft Graph with the runtime managed identity. Keep false until the Exchange Online mailbox and its scoped Application Mail.Send authorisation exist (see README).')
+param mailEnabled bool = false
 
-@minLength(1)
-param mailHost string
-
-@minValue(1)
-@maxValue(65535)
-param mailPort int
-
-param mailEnableSsl bool
-
-@minLength(1)
-param mailUsername string
+@description('Exchange Online mailbox that sends the email. Empty uses each message\'s From address, which must then also be inside the Exchange authorisation scope.')
+param mailSenderMailbox string = ''
 
 @minLength(1)
 param basicAccessRole string
@@ -227,11 +216,6 @@ module application 'br/public:avm/res/app/container-app:0.23.0' = {
         keyVaultUrl: '${vault.properties.vaultUri}secrets/${peopleConnectionStringSecretName}'
         identity: identity.id
       }
-      {
-        name: 'mail-password'
-        keyVaultUrl: '${vault.properties.vaultUri}secrets/${mailPasswordSecretName}'
-        identity: identity.id
-      }
     ]
     containers: [
       {
@@ -259,11 +243,9 @@ module application 'br/public:avm/res/app/container-app:0.23.0' = {
           { name: 'Identity__AuditNameClaimType', value: auditNameClaimType }
           { name: 'ConnectionStrings__QualityContext', secretRef: 'quality-connection-string' }
           { name: 'ConnectionStrings__PeopleContext', secretRef: 'people-connection-string' }
-          { name: 'Mail__Host', value: mailHost }
-          { name: 'Mail__Port', value: string(mailPort) }
-          { name: 'Mail__EnableSsl', value: string(mailEnableSsl) }
-          { name: 'Mail__Username', value: mailUsername }
-          { name: 'Mail__Password', secretRef: 'mail-password' }
+          { name: 'Mail__Enabled', value: string(mailEnabled) }
+          { name: 'Mail__ManagedIdentityClientId', value: identity.properties.clientId }
+          { name: 'Mail__SenderMailbox', value: mailSenderMailbox }
           { name: 'ReverseProxy__KnownIPNetworks__0', value: subnet.properties.addressPrefix! }
           { name: 'HttpsRedirection__HttpsPort', value: '443' }
           { name: 'DataProtection__Enabled', value: 'true' }

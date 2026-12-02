@@ -37,5 +37,8 @@
   <ItemGroup>
     <None Update="Files\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RPA.QualityPortal.Tests" />
+  </ItemGroup>
 
 </Project>
