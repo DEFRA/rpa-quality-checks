@@ -1,6 +1,5 @@
 using Moq;
 using NUnit.Framework;
-using OfficeOpenXml;
 using RPA.QualityPortal.Helpers;
 using RPA.QualityPortal.Services;
 using RPA.QualityPortal.Tests.DAL.Mock;

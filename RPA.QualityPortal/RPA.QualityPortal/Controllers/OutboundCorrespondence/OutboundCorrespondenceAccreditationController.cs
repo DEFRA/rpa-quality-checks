@@ -13,7 +13,6 @@ using RPA.QualityPortal.Models;
 using System.Net.Mail;
 using System.Text;
 using System.IO;
-using OfficeOpenXml;
 
 namespace RPA.QualityPortal.Controllers
 {

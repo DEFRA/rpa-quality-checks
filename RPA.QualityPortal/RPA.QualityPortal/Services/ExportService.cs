@@ -7,7 +7,6 @@ using System.Linq;
 using System.Text;
 using RPA.QualityPortal.DAL;
 using System.IO;
-using OfficeOpenXml;
 
 namespace RPA.QualityPortal.Services
 {

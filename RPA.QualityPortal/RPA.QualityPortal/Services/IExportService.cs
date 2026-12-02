@@ -5,7 +5,6 @@ using System.Text;
 using System.Threading.Tasks;
 using RPA.QualityPortal.Models.CheckTypes;
 using RPA.QualityPortal.Models;
-using OfficeOpenXml;
 
 namespace RPA.QualityPortal.Services
 {
