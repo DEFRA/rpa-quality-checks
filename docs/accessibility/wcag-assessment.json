@@ -1,0 +1,948 @@
+{
+  "$comment": "Assessor verdicts per success criterion and area. result: pass | fail | na | not-tested. Evidence says what was checked, how, and where (pages, files, scan checks). Add areas outside the team's control (customer documents, third-party sign-in) to scope.areas with inControl:false and give their results too. Set aside an automated result only in \"dismissed\", with a reason.",
+  "product": "RPA Quality Check Portal",
+  "version": "Repository snapshot, test host build (net10.0)",
+  "date": "2026-12-10",
+  "assessors": [
+    "WCAG accessibility assessor agent (Copilot)"
+  ],
+  "target": "AA",
+  "scope": {
+    "summary": "Server-rendered ASP.NET Core MVC portal (RPA.QualityPortal) for Outbound Correspondence and Bank Account quality checks. 32 page states were scanned on a disposable test host: home, the Outbound and Bank list, detail, create, edit, challenge and delete pages, the MI search and results, and the Admin pages. Sample states were seeded with approved and not-approved checks and a validation-error state.",
+    "areas": [
+      {
+        "id": "web",
+        "name": "Portal pages and layout",
+        "owner": "Delivery team",
+        "inControl": true,
+        "description": "Razor views, shared layout and navigation, Site.css, Bootstrap 3 and jQuery UI components, and client scripts in rpa-quality-checks."
+      },
+      {
+        "id": "entra",
+        "name": "Microsoft Entra sign-in",
+        "owner": "Microsoft (hosted identity provider)",
+        "inControl": false,
+        "description": "The hosted Entra ID sign-in and consent pages that users reach through the OpenID Connect redirect.",
+        "statement": "The sign-in pages are served by Microsoft and were not tested; the test host replaced them with a test authentication scheme. Making them accessible is a matter for Microsoft; the programme can only choose to use them or an alternative, and the service owner decides."
+      }
+    ],
+    "excluded": [
+      {
+        "item": "Outbound Correspondence create wizard, steps 2 and 3 (CreateQuestions, CreateResult)",
+        "reason": "Submitting CreateGeneral with valid data returns HTTP 500 on the test host: OutboundCorrespondence.UniqueIdentifierFull (Models/CheckTypes/OutboundCorrespondence.cs line 33) dereferences UniqueIdentifierPrefix, which is null during model validation. The wizard could not be reached and is reported as a defect to investigate under .NET 10."
+      },
+      {
+        "item": "/Error and the exception page",
+        "reason": "The error page itself returns HTTP 500 on the test host because Views/Shared/_Layout.cshtml dereferences ViewBag.CheckType, which Error.cshtml does not set. It could not be scanned and is reported as a defect."
+      },
+      {
+        "item": "/Account/AccessDenied and /Account/AuthenticationFailed",
+        "reason": "They return plain text with 403 and 401 status, not HTML pages. Not assessable as web pages."
+      },
+      {
+        "item": "Recheck pages and wizard steps that need earlier session state (CreateQuestions, CreateResult, EditQuestions, MIDetails, DetailsReChecks)",
+        "reason": "Reachable only through multi-step session state or data that was not seeded; not scanned. Their form patterns match the scanned states but were not sampled."
+      }
+    ]
+  },
+  "method": {
+    "approach": "WCAG-EM sample scanned with scan-wcag.cjs (axe-core 4.14.1 plus keyboard, focus, reflow, text-spacing, contrast and cross-page checks) in Microsoft Edge on a disposable test host (ASP.NET Core with the portal code, SQL Server 2022 in Docker, seeded test data). Each criterion was then judged from the scan evidence together with a review of the Razor views, layout, Site.css and scripts.",
+    "assistiveTechnology": [
+      {
+        "name": "NVDA with Microsoft Edge",
+        "performed": false,
+        "notes": "Not run."
+      },
+      {
+        "name": "Windows Narrator",
+        "performed": false,
+        "notes": "Not run."
+      },
+      {
+        "name": "Voice control (Dragon or Windows Voice Access)",
+        "performed": false,
+        "notes": "Not run."
+      }
+    ],
+    "limitations": [
+      "No screen reader, voice control or screen magnifier was run. Verdicts on announcements (4.1.3, 3.3.1) rely on markup, not on what a screen reader says.",
+      "Microsoft Edge (Chromium) only. No Firefox or Safari, and no real mobile device.",
+      "The test user holds all seven roles, so role-specific differences and denied states were not scanned.",
+      "Test authentication replaced Entra sign-in; the real sign-in flow, 3.3.8 and session expiry behaviour were not exercised.",
+      "Data was seeded (six checks, two people). Long lists, empty lists, locked checks and the recheck flow were not exercised.",
+      "Wizard steps that need session state, MI result details, the recheck pages and the Excel export were not scanned.",
+      "The /Error page crashes (HTTP 500) so error handling pages could not be assessed.",
+      "Time limits: the cookie lifetime is 30 minutes in Services/ApplicationServices.cs. How it behaves at expiry was not tested."
+    ]
+  },
+  "criteria": {
+    "1.1.1": {
+      "name": "Non-text Content",
+      "level": "A",
+      "web": {
+        "result": "fail",
+        "evidence": "axe image-alt found 8 images without an alt attribute on home, admin-index-oc, admin-index-ba (for example `img[src$=\"outbound.png\"]` in the home page tiles)."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "1.2.1": {
+      "name": "Audio-only and Video-only (Prerecorded)",
+      "level": "A",
+      "web": {
+        "result": "na",
+        "evidence": "No audio or video in any view and no media found by the scanner's media check on 32 scanned states; searched Views for audio, video, iframe and embed elements."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "1.2.2": {
+      "name": "Captions (Prerecorded)",
+      "level": "A",
+      "web": {
+        "result": "na",
+        "evidence": "No prerecorded synchronised media; see 1.2.1."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "1.2.3": {
+      "name": "Audio Description or Media Alternative (Prerecorded)",
+      "level": "A",
+      "web": {
+        "result": "na",
+        "evidence": "No prerecorded video; see 1.2.1."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "1.2.4": {
+      "name": "Captions (Live)",
+      "level": "AA",
+      "web": {
+        "result": "na",
+        "evidence": "No live media; see 1.2.1."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "1.2.5": {
+      "name": "Audio Description (Prerecorded)",
+      "level": "AA",
+      "web": {
+        "result": "na",
+        "evidence": "No prerecorded video; see 1.2.1."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "1.3.1": {
+      "name": "Info and Relationships",
+      "level": "A",
+      "web": {
+        "result": "fail",
+        "evidence": "The label-references check and axe label rule report inputs and selects with no accessible label: 190 label nodes on 22 states and 21 select-name nodes on 9 states. Labels such as \"Scheme\" point at an id that does not exist. Source review also shows tables built with th and no scope, and no fieldset or legend around radio groups (Views/OutboundCorrespondence/CreateResult.cshtml)."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "1.3.2": {
+      "name": "Meaningful Sequence",
+      "level": "A",
+      "web": {
+        "result": "pass",
+        "evidence": "Reading order follows source order in the Bootstrap grid layout; the Tab order check found no jumps across 32 scanned states."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "1.3.3": {
+      "name": "Sensory Characteristics",
+      "level": "A",
+      "web": {
+        "result": "not-tested",
+        "evidence": "Instruction wording was not reviewed across all views."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "1.3.4": {
+      "name": "Orientation",
+      "level": "AA",
+      "web": {
+        "result": "pass",
+        "evidence": "The css-orientation-lock check found no orientation lock; the layout works in both orientations at 320 and 1280 CSS pixels."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "1.3.5": {
+      "name": "Identify Input Purpose",
+      "level": "AA",
+      "web": {
+        "result": "pass",
+        "evidence": "The input-purpose check flagged only business fields (scheme, correspondence type) that describe a case, not the user; no field collects information about the user."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "1.4.1": {
+      "name": "Use of Color",
+      "level": "A",
+      "web": {
+        "result": "not-tested",
+        "evidence": "Result text for checks (Approved or Not Approved) was not checked for colour-only meaning."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "1.4.2": {
+      "name": "Audio Control",
+      "level": "A",
+      "web": {
+        "result": "na",
+        "evidence": "No audio plays on any page; see 1.2.1."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "1.4.3": {
+      "name": "Contrast (Minimum)",
+      "level": "AA",
+      "web": {
+        "result": "fail",
+        "evidence": "Measured text contrast fails on 9 states: .btn-success 2.48:1 (#ffffff on #5cb85c), .btn-danger 3.96:1 (#ffffff on #d9534f); axe color-contrast also fails on admin-email-oc, admin-email-ba."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "1.4.4": {
+      "name": "Resize Text",
+      "level": "AA",
+      "web": {
+        "result": "pass",
+        "evidence": "The resize-text check at 200% zoom raised no cut-off text on 32 scanned states."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "1.4.5": {
+      "name": "Images of Text",
+      "level": "AA",
+      "web": {
+        "result": "not-tested",
+        "evidence": "The tile images (outbound.png and others) were not checked for images of text."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "1.4.10": {
+      "name": "Reflow",
+      "level": "AA",
+      "web": {
+        "result": "fail",
+        "evidence": "Reflow at 320 CSS pixels fails on home, admin-index-oc, admin-index-ba, admin-email-oc, admin-email-ba: fixed 300px images and fixed-width buttons cause sideways scrolling outside data tables. The viewport meta in _Layout.cshtml is malformed (width and initial-scale are inside the X-UA-Compatible meta), so small screens receive a desktop-width layout. Data tables that scroll sideways (11 states) are treated as exempt."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "1.4.11": {
+      "name": "Non-text Contrast",
+      "level": "AA",
+      "web": {
+        "result": "fail",
+        "evidence": "Focus indicators fail on 23 states (box-shadow #ececec 1.18:1, border #66afe9 2.37:1) and text-field boundaries (#cccccc, 1.61:1) fail on 14 states."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "1.4.12": {
+      "name": "Text Spacing",
+      "level": "AA",
+      "web": {
+        "result": "pass",
+        "evidence": "The text-spacing check applied the WCAG spacing values on 32 scanned states and found nothing newly cut off."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "1.4.13": {
+      "name": "Content on Hover or Focus",
+      "level": "AA",
+      "web": {
+        "result": "pass",
+        "evidence": "The hover-content check found no tooltips or popovers; the only pop-ups are jQuery UI autocomplete and date picker, which are dismissible and operated by keyboard."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "2.1.1": {
+      "name": "Keyboard",
+      "level": "A",
+      "web": {
+        "result": "pass",
+        "evidence": "The keyboard sweep reached every interactive element on 32 scanned states; no keyboard-unreachable failure."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "2.1.2": {
+      "name": "No Keyboard Trap",
+      "level": "A",
+      "web": {
+        "result": "pass",
+        "evidence": "No keyboard trap on 32 scanned states after repeated Tab presses."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "2.1.4": {
+      "name": "Character Key Shortcuts",
+      "level": "A",
+      "web": {
+        "result": "na",
+        "evidence": "No single-character keyboard shortcuts or accesskey attributes in the views or scripts."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "2.2.1": {
+      "name": "Timing Adjustable",
+      "level": "A",
+      "web": {
+        "result": "not-tested",
+        "evidence": "The cookie lifetime is 30 minutes (Services/ApplicationServices.cs, ExpireTimeSpan). No warning or extension mechanism was found in source, but behaviour at expiry was not tested."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "2.2.2": {
+      "name": "Pause, Stop, Hide",
+      "level": "A",
+      "web": {
+        "result": "pass",
+        "evidence": "The moving-content check found no moving, blinking or auto-updating content."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "2.3.1": {
+      "name": "Three Flashes or Below Threshold",
+      "level": "A",
+      "web": {
+        "result": "pass",
+        "evidence": "No flashing content in any view or script; no animation beyond jQuery UI default transitions."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "2.4.1": {
+      "name": "Bypass Blocks",
+      "level": "A",
+      "web": {
+        "result": "fail",
+        "evidence": "There is no skip link (the first Tab stop is the brand link) and axe reports no main landmark on 32 states; the fixed navbar repeats on every page."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "2.4.2": {
+      "name": "Page Titled",
+      "level": "A",
+      "web": {
+        "result": "fail",
+        "evidence": "The title is the constant \"Quality Check Portal\" on all 23 distinct pages checked (page-title-unique), so pages cannot be told apart by title."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "2.4.3": {
+      "name": "Focus Order",
+      "level": "A",
+      "web": {
+        "result": "pass",
+        "evidence": "Tab order follows the visual order on 32 scanned states; no positive tabindex was found."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "2.4.4": {
+      "name": "Link Purpose (In Context)",
+      "level": "A",
+      "web": {
+        "result": "not-tested",
+        "evidence": "Table rows use the link text \"Details\" and similar. Whether the purpose is clear from row context was not confirmed, and the row cells have no th association."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "2.4.5": {
+      "name": "Multiple Ways",
+      "level": "AA",
+      "web": {
+        "result": "not-tested",
+        "evidence": "Each section has a navigation bar, but no second way (search, site map) was found. Whether the pages are exempt as steps in a process was not decided."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "2.4.6": {
+      "name": "Headings and Labels",
+      "level": "AA",
+      "web": {
+        "result": "not-tested",
+        "evidence": "Heading and label wording was not reviewed across all views. Heading levels skip on 15 states and 7 detail pages have no h1 (best practice only)."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "2.4.7": {
+      "name": "Focus Visible",
+      "level": "AA",
+      "web": {
+        "result": "pass",
+        "evidence": "The focus-visible check found a visible change at every Tab stop on 32 scanned states. Contrast of the indicator is reported under 1.4.11."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "2.4.11": {
+      "name": "Focus Not Obscured (Minimum)",
+      "level": "AA",
+      "web": {
+        "result": "pass",
+        "evidence": "The focus-obscured check found no focused element fully hidden by the fixed top navbar on 32 scanned states."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "2.5.1": {
+      "name": "Pointer Gestures",
+      "level": "A",
+      "web": {
+        "result": "na",
+        "evidence": "No multipoint or path-based gestures; all functions use single pointer clicks."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "2.5.2": {
+      "name": "Pointer Cancellation",
+      "level": "A",
+      "web": {
+        "result": "pass",
+        "evidence": "The pointer-down check found no actions that run on pointer down."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "2.5.3": {
+      "name": "Label in Name",
+      "level": "A",
+      "web": {
+        "result": "pass",
+        "evidence": "axe label-content-name-mismatch raised nothing on any state."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "2.5.4": {
+      "name": "Motion Actuation",
+      "level": "A",
+      "web": {
+        "result": "na",
+        "evidence": "No functions use device motion or orientation."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "2.5.7": {
+      "name": "Dragging Movements",
+      "level": "AA",
+      "web": {
+        "result": "na",
+        "evidence": "The dragging check found no draggable elements; there is no drag-and-drop."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "2.5.8": {
+      "name": "Target Size (Minimum)",
+      "level": "AA",
+      "web": {
+        "result": "pass",
+        "evidence": "axe target-size (WCAG 2.2 AA) raised no violations on 32 scanned states."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "3.1.1": {
+      "name": "Language of Page",
+      "level": "A",
+      "web": {
+        "result": "pass",
+        "evidence": "_Layout.cshtml sets `<html lang=\"en\">`; axe html-has-lang passed on every state."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "3.1.2": {
+      "name": "Language of Parts",
+      "level": "AA",
+      "web": {
+        "result": "pass",
+        "evidence": "All content is English; no passages in another language."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "3.2.1": {
+      "name": "On Focus",
+      "level": "A",
+      "web": {
+        "result": "pass",
+        "evidence": "The on-focus check found no context change on focus on 32 scanned states."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "3.2.2": {
+      "name": "On Input",
+      "level": "A",
+      "web": {
+        "result": "pass",
+        "evidence": "No form field changes context on input; every form uses a submit button."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "3.2.3": {
+      "name": "Consistent Navigation",
+      "level": "AA",
+      "web": {
+        "result": "pass",
+        "evidence": "The consistent-navigation check raised no differences in navigation order."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "3.2.4": {
+      "name": "Consistent Identification",
+      "level": "AA",
+      "web": {
+        "result": "pass",
+        "evidence": "The consistent-identification check raised nothing; repeated controls are named the same way."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "3.2.6": {
+      "name": "Consistent Help",
+      "level": "A",
+      "web": {
+        "result": "na",
+        "evidence": "No help mechanism (contact details, help link) is provided on any page."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "3.3.1": {
+      "name": "Error Identification",
+      "level": "A",
+      "web": {
+        "result": "pass",
+        "evidence": "On the Outbound create validation-error state, each field shows a text error next to it (ValidationMessageFor). The errors are not announced; see 4.1.3."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "3.3.2": {
+      "name": "Labels or Instructions",
+      "level": "A",
+      "web": {
+        "result": "fail",
+        "evidence": "Most fields lack a programmatically associated label (see 1.3.1); required fields and the format of date and reference fields are not stated."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "3.3.3": {
+      "name": "Error Suggestion",
+      "level": "AA",
+      "web": {
+        "result": "not-tested",
+        "evidence": "Whether error messages suggest corrections was not reviewed for every field."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "3.3.4": {
+      "name": "Error Prevention (Legal, Financial, Data)",
+      "level": "AA",
+      "web": {
+        "result": "pass",
+        "evidence": "Deleting a check goes through the DeleteView page with a \"Confirm Delete\" step, and the check summary is shown first."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "3.3.7": {
+      "name": "Redundant Entry",
+      "level": "A",
+      "web": {
+        "result": "not-tested",
+        "evidence": "Redundant entry across the multi-step create wizard was not walked through."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "3.3.8": {
+      "name": "Accessible Authentication (Minimum)",
+      "level": "AA",
+      "web": {
+        "result": "na",
+        "evidence": "The portal has no authentication step of its own; sign-in is delegated to Microsoft Entra (see the Entra area)."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "4.1.2": {
+      "name": "Name, Role, Value",
+      "level": "A",
+      "web": {
+        "result": "fail",
+        "evidence": "axe label and select-name (critical) fail on 26 states; controls have no accessible name."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    },
+    "4.1.3": {
+      "name": "Status Messages",
+      "level": "AA",
+      "web": {
+        "result": "fail",
+        "evidence": "There is no role=\"alert\", aria-live region or validation summary anywhere in the views; jQuery validation messages and the locked-check alert() are not exposed as status messages (source review; not confirmed with a screen reader)."
+      },
+      "entra": {
+        "result": "not-tested",
+        "evidence": "Hosted by Microsoft Entra ID; not tested on this host."
+      }
+    }
+  },
+  "dismissed": [],
+  "issues": [
+    {
+      "id": "WQ-01",
+      "sc": [
+        "1.3.1",
+        "3.3.2",
+        "4.1.2"
+      ],
+      "title": "Form fields have no accessible label",
+      "statement": "Search boxes, selects and text fields have no programmatically associated label.",
+      "detail": "Labels are rendered as `Html.LabelFor` text pointing at ids that do not exist (for example `Scheme_Text`), or are plain text beside the field, and selects use `Html.DropDownList(\"SchemeId\")` with no label.",
+      "pages": [
+        "oc-index",
+        "oc-index-locked",
+        "oc-complete",
+        "oc-outstanding",
+        "oc-details-approved",
+        "oc-details-notapproved",
+        "oc-general-details",
+        "oc-create-general",
+        "oc-create-general-errors",
+        "oc-edit-general",
+        "oc-delete",
+        "ba-index",
+        "ba-complete",
+        "ba-outstanding",
+        "ba-details-approved",
+        "ba-details-notapproved",
+        "ba-general-details",
+        "ba-create-general",
+        "ba-edit-general",
+        "admin-email-oc",
+        "admin-email-ba",
+        "admin-unlock-ba",
+        "oc-challenge",
+        "oc-mi-index",
+        "oc-mi-results",
+        "ba-challenge"
+      ],
+      "impact": "Screen reader and voice-control users cannot tell what a field is for.",
+      "fix": "Give every control a `<label for>` with the control id, or `aria-label` where no visible label is wanted (for example the list search box `#sRef`). Replace `Html.DropDownList(\"SchemeId\", ...)` calls with `Html.DropDownListFor` plus `Html.LabelFor`, and wrap radio groups in `<fieldset><legend>`.",
+      "effort": "Medium: about 40 views."
+    },
+    {
+      "id": "WQ-02",
+      "sc": [
+        "1.1.1"
+      ],
+      "title": "Images have no alt text",
+      "statement": "Eight images have no alt attribute.",
+      "detail": "The home and admin tile images (`outbound.png` and similar) have no alt.",
+      "pages": [
+        "home",
+        "admin-index-oc",
+        "admin-index-ba"
+      ],
+      "impact": "Screen reader users hear the file name or nothing.",
+      "fix": "Add `alt=\"\"` when the heading link beside the image already names it, otherwise a short description.",
+      "effort": "Small."
+    },
+    {
+      "id": "WQ-03",
+      "sc": [
+        "1.4.3"
+      ],
+      "title": "Button text contrast is too low",
+      "statement": "White text on the green and red buttons is under 4.5:1.",
+      "detail": ".btn-success is #ffffff on #5cb85c (2.48:1) and .btn-danger is #ffffff on #d9534f (3.96:1).",
+      "pages": [
+        "oc-index",
+        "oc-index-locked",
+        "oc-complete",
+        "oc-outstanding",
+        "oc-mi-index",
+        "oc-mi-results",
+        "ba-index",
+        "ba-complete",
+        "ba-outstanding",
+        "admin-email-oc",
+        "admin-email-ba"
+      ],
+      "impact": "Low-vision users cannot read the Search, Reset and Save buttons.",
+      "fix": "Set .btn-success to #2e7d32 (5.13:1 with white) and .btn-danger to #c9302c (5.32:1) once in Site.css, and check hover and disabled states.",
+      "effort": "Small.",
+      "decision": "The change alters the legacy look; the owner decides."
+    },
+    {
+      "id": "WQ-04",
+      "sc": [
+        "1.4.11"
+      ],
+      "title": "Focus indicators and field boundaries are too faint",
+      "statement": "Focused fields and text-field outlines are under 3:1 against the page.",
+      "detail": "Focus shows a #ececec box-shadow (1.18:1) and a #66afe9 border (2.37:1) on white. Field borders are #cccccc (1.61:1). The navbar brand outline is #101010 on #222222 (1.2:1).",
+      "pages": [
+        "oc-index",
+        "oc-index-locked",
+        "oc-complete",
+        "oc-outstanding",
+        "oc-details-approved",
+        "oc-details-notapproved",
+        "oc-general-details",
+        "oc-create-general",
+        "oc-create-general-errors",
+        "oc-edit-general",
+        "oc-challenge",
+        "oc-delete",
+        "oc-mi-index",
+        "oc-mi-results",
+        "ba-index",
+        "ba-complete",
+        "ba-outstanding",
+        "ba-details-approved",
+        "ba-details-notapproved",
+        "ba-general-details",
+        "ba-create-general",
+        "ba-edit-general",
+        "ba-challenge"
+      ],
+      "impact": "Keyboard and low-vision users lose track of focus and cannot see where a field starts.",
+      "fix": "Add `:focus-visible { outline: 3px solid #005fcc; outline-offset: 2px; }` for the content area and a white outline on the navbar. Use `border-color: #767676` (4.5:1) for `.form-control`.",
+      "effort": "Small.",
+      "decision": "New focus and border colours change the look; the owner decides."
+    },
+    {
+      "id": "WQ-05",
+      "sc": [
+        "2.4.1",
+        "2.4.2"
+      ],
+      "title": "No skip link, landmark or distinct page title",
+      "statement": "Pages have no way to skip the navigation, no main landmark and a single shared title.",
+      "detail": "_Layout.cshtml has a constant `<title>Quality Check Portal</title>`, wraps the body in a plain div and has no skip link.",
+      "pages": [
+        "home",
+        "oc-index",
+        "oc-index-locked",
+        "oc-complete",
+        "oc-outstanding",
+        "oc-details-approved",
+        "oc-details-notapproved",
+        "oc-general-details",
+        "oc-create-general",
+        "oc-create-general-errors",
+        "oc-edit-general",
+        "oc-challenge",
+        "oc-delete",
+        "oc-mi-index",
+        "oc-mi-results",
+        "ba-index",
+        "ba-complete",
+        "ba-outstanding",
+        "ba-details-approved",
+        "ba-details-notapproved",
+        "ba-general-details",
+        "ba-create-general",
+        "ba-edit-general",
+        "ba-challenge",
+        "admin-index-oc",
+        "admin-index-ba",
+        "admin-email-oc",
+        "admin-email-ba",
+        "admin-unlock-oc",
+        "admin-unlock-ba",
+        "admin-access-oc",
+        "admin-access-ba"
+      ],
+      "impact": "Keyboard users tab through the navigation on every page; screen reader users cannot identify pages from the title.",
+      "fix": "Add `<a class=\"skip-link\" href=\"#main\">Skip to main content</a>` as the first element in body, change `body-content` to `<main id=\"main\" tabindex=\"-1\">`, and set `@ViewData[\"Title\"] - Quality Check Portal` in the layout with a title in each view.",
+      "effort": "Medium: one layout change plus a title per view."
+    },
+    {
+      "id": "WQ-06",
+      "sc": [
+        "1.4.10"
+      ],
+      "title": "Layout does not reflow at 320 pixels",
+      "statement": "The viewport meta is malformed and fixed-width images and buttons force sideways scrolling.",
+      "detail": "`<meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge, width=device-width, initial-scale=1.0\">` carries the viewport values, so they are ignored. The tile images are 300px wide and some buttons use fixed margins (`margin-left:700px`).",
+      "pages": [
+        "home",
+        "admin-index-oc",
+        "admin-index-ba",
+        "admin-email-oc",
+        "admin-email-ba"
+      ],
+      "impact": "Users who zoom or use a narrow window must scroll in two directions.",
+      "fix": "Use `<meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\" /><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />`, add `img { max-width: 100%; height: auto; }` and replace inline fixed margins with classes.",
+      "effort": "Small."
+    },
+    {
+      "id": "WQ-07",
+      "sc": [
+        "4.1.3",
+        "3.3.1"
+      ],
+      "title": "Validation and lock messages are not announced",
+      "statement": "Errors and status messages are not exposed to assistive technology.",
+      "detail": "No `role=\"alert\"`, `aria-live` or validation summary exists in the views; the locked-check message uses `alert()` and field errors are plain spans.",
+      "pages": [
+        "oc-create-general-errors"
+      ],
+      "impact": "Screen reader users do not know a submission failed or why.",
+      "fix": "Add `@Html.ValidationSummary()` with `role=\"alert\"` at the top of each form and `aria-describedby` from each field to its error span; show the locked-check message in a `role=\"status\"` region.",
+      "effort": "Medium."
+    }
+  ]
+}

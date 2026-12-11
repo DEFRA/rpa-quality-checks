@@ -1,0 +1,199 @@
+{
+  "product": "RPA Quality Check Portal",
+  "baseUrl": "http://127.0.0.1:5188",
+  "target": "AA",
+  "browser": {
+    "channel": "msedge"
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 900
+  },
+  "locale": "en-GB",
+  "bypassCSP": true,
+  "checks": {
+    "nonTextContrast": true,
+    "maxTabStops": 300,
+    "reflow": true,
+    "keyboard": true,
+    "textSpacing": true
+  },
+  "pages": [
+    {
+      "id": "home",
+      "name": "Home",
+      "path": "/"
+    },
+    {
+      "id": "oc-index",
+      "name": "Outbound: all checks list",
+      "path": "/OutboundCorrespondence/Index"
+    },
+    {
+      "id": "oc-index-locked",
+      "name": "Outbound: list with locked notice",
+      "path": "/OutboundCorrespondence/Index?locked=true"
+    },
+    {
+      "id": "oc-complete",
+      "name": "Outbound: complete checks",
+      "path": "/OutboundCorrespondence/Complete"
+    },
+    {
+      "id": "oc-outstanding",
+      "name": "Outbound: outstanding checks",
+      "path": "/OutboundCorrespondence/Outstanding"
+    },
+    {
+      "id": "oc-details-approved",
+      "name": "Outbound: details (approved)",
+      "path": "/OutboundCorrespondence/Details?CheckId=1"
+    },
+    {
+      "id": "oc-details-notapproved",
+      "name": "Outbound: details (not approved)",
+      "path": "/OutboundCorrespondence/Details?CheckId=2"
+    },
+    {
+      "id": "oc-general-details",
+      "name": "Outbound: general details",
+      "path": "/OutboundCorrespondence/GeneralDetails?CheckId=1"
+    },
+    {
+      "id": "oc-create-general",
+      "name": "Outbound: create step 1 general",
+      "path": "/OutboundCorrespondence/CreateGeneral"
+    },
+    {
+      "id": "oc-create-general-errors",
+      "name": "Outbound: create step 1 validation errors",
+      "path": "/OutboundCorrespondence/CreateGeneral",
+      "steps": [
+        {
+          "click": "#CreateGeneral input[type=submit]"
+        },
+        {
+          "wait": 800
+        }
+      ]
+    },
+    {
+      "id": "oc-edit-general",
+      "name": "Outbound: edit step 1 general",
+      "path": "/OutboundCorrespondence/EditGeneral?CheckId=1"
+    },
+    {
+      "id": "oc-challenge",
+      "name": "Outbound: challenge",
+      "path": "/OutboundCorrespondence/Challenge?CheckId=2"
+    },
+    {
+      "id": "oc-delete",
+      "name": "Outbound: confirm delete",
+      "path": "/OutboundCorrespondence/DeleteView?CheckId=1"
+    },
+    {
+      "id": "oc-mi-index",
+      "name": "Outbound MI: overview search",
+      "path": "/OutboundCorrespondenceMI/MIIndex"
+    },
+    {
+      "id": "oc-mi-results",
+      "name": "Outbound MI: search results",
+      "path": "/OutboundCorrespondenceMI/MIIndex",
+      "steps": [
+        {
+          "click": "button[name=btnIndexFilter]"
+        },
+        {
+          "wait": 800
+        }
+      ]
+    },
+    {
+      "id": "ba-index",
+      "name": "Bank: all checks list",
+      "path": "/BankAccount/Index"
+    },
+    {
+      "id": "ba-complete",
+      "name": "Bank: complete checks",
+      "path": "/BankAccount/Complete"
+    },
+    {
+      "id": "ba-outstanding",
+      "name": "Bank: outstanding checks",
+      "path": "/BankAccount/Outstanding"
+    },
+    {
+      "id": "ba-details-approved",
+      "name": "Bank: details (approved)",
+      "path": "/BankAccount/Details?CheckId=4"
+    },
+    {
+      "id": "ba-details-notapproved",
+      "name": "Bank: details (not approved)",
+      "path": "/BankAccount/Details?CheckId=5"
+    },
+    {
+      "id": "ba-general-details",
+      "name": "Bank: general details",
+      "path": "/BankAccount/GeneralDetails?CheckId=4"
+    },
+    {
+      "id": "ba-create-general",
+      "name": "Bank: create step 1 general",
+      "path": "/BankAccount/CreateGeneral?CheckId=4"
+    },
+    {
+      "id": "ba-edit-general",
+      "name": "Bank: edit step 1 general",
+      "path": "/BankAccount/EditGeneral?CheckId=4"
+    },
+    {
+      "id": "ba-challenge",
+      "name": "Bank: challenge",
+      "path": "/BankAccount/Challenge?CheckId=5"
+    },
+    {
+      "id": "admin-index-oc",
+      "name": "Admin: outbound index",
+      "path": "/Admin/Index?checkType=OutboundCorrespondence"
+    },
+    {
+      "id": "admin-index-ba",
+      "name": "Admin: bank index",
+      "path": "/Admin/Index?checkType=Bank"
+    },
+    {
+      "id": "admin-email-oc",
+      "name": "Admin: outbound email",
+      "path": "/Admin/Email?checkType=OutboundCorrespondence"
+    },
+    {
+      "id": "admin-email-ba",
+      "name": "Admin: bank email",
+      "path": "/Admin/Email?checkType=Bank"
+    },
+    {
+      "id": "admin-unlock-oc",
+      "name": "Admin: outbound unlock check",
+      "path": "/Admin/UnlockCheck?checkType=OutboundCorrespondence"
+    },
+    {
+      "id": "admin-unlock-ba",
+      "name": "Admin: bank unlock check",
+      "path": "/Admin/UnlockCheck?checkType=Bank"
+    },
+    {
+      "id": "admin-access-oc",
+      "name": "Admin: outbound access",
+      "path": "/Admin/Access?checkType=OutboundCorrespondence"
+    },
+    {
+      "id": "admin-access-ba",
+      "name": "Admin: bank access",
+      "path": "/Admin/Access?checkType=Bank"
+    }
+  ]
+}
