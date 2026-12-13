@@ -2,13 +2,13 @@
   "$comment": "Assessor verdicts per success criterion and area. result: pass | fail | na | not-tested. Evidence says what was checked, how, and where (pages, files, scan checks). Add areas outside the team's control (customer documents, third-party sign-in) to scope.areas with inControl:false and give their results too. Set aside an automated result only in \"dismissed\", with a reason.",
   "product": "RPA Quality Check Portal",
   "version": "Repository snapshot, test host build (net10.0)",
-  "date": "2026-12-10",
+  "date": "2026-12-13",
   "assessors": [
     "WCAG accessibility assessor agent (Copilot)"
   ],
   "target": "AA",
   "scope": {
-    "summary": "Server-rendered ASP.NET Core MVC portal (RPA.QualityPortal) for Outbound Correspondence and Bank Account quality checks. 32 page states were scanned on a disposable test host: home, the Outbound and Bank list, detail, create, edit, challenge and delete pages, the MI search and results, and the Admin pages. Sample states were seeded with approved and not-approved checks and a validation-error state.",
+    "summary": "Server-rendered ASP.NET Core MVC portal (RPA.QualityPortal) for Outbound Correspondence and Bank Account quality checks. 39 page states were scanned on a disposable test host (re-assessment after the null-safe fix to OutboundCorrespondence.cs): home, the Outbound and Bank list, detail, create, edit, challenge, challenge-question, amendment-reason and delete pages, the Outbound and Bank re-check pages, the edit-questions step, the MI search and results, access denied, and the Admin pages. Sample states were seeded with approved, not-approved and re-checked checks and a validation-error state.",
     "areas": [
       {
         "id": "web",
@@ -29,19 +29,19 @@
     "excluded": [
       {
         "item": "Outbound Correspondence create wizard, steps 2 and 3 (CreateQuestions, CreateResult)",
-        "reason": "Submitting CreateGeneral with valid data returns HTTP 500 on the test host: OutboundCorrespondence.UniqueIdentifierFull (Models/CheckTypes/OutboundCorrespondence.cs line 33) dereferences UniqueIdentifierPrefix, which is null during model validation. The wizard could not be reached and is reported as a defect to investigate under .NET 10."
+        "reason": "Step 1 is fixed: POST /OutboundCorrespondence/CreateGeneral with valid data now returns 302 to CreateQuestions (no HTTP 500; the null-safe getters work). Step 2 is not: the first GET /OutboundCorrespondence/CreateQuestions returns HTTP 500 (NullReferenceException at Views/OutboundCorrespondence/CreateQuestions.cshtml line 37) because OutboundCorrespondenceController.CreateQuestions (GET) calls CreateListQuestions(...) and discards the result, then returns View(qaListExisting) with a null model. A user therefore cannot reach steps 2 and 3 in the browser, so they could not be scanned as users would see them. Posting step 2 directly (bypassing the page) returned 302 to CreateResult, GET CreateResult returned 200 and POST CreateResult returned 302 to Details?CheckId=8, so steps 3 and the save work once the session holds the answers. The question markup is sampled through oc-edit-questions and oc-challenge-questions, which use the same pattern."
       },
       {
         "item": "/Error and the exception page",
-        "reason": "The error page itself returns HTTP 500 on the test host because Views/Shared/_Layout.cshtml dereferences ViewBag.CheckType, which Error.cshtml does not set. It could not be scanned and is reported as a defect."
+        "reason": "The error page itself still returns HTTP 500 on the test host because Views/Shared/_Layout.cshtml line 29 dereferences ViewBag.CheckType.ToString(), which Error.cshtml does not set. The host was run with the developer exception page so the real exception shows, and that page is not the application's, so it was not scanned. Reported as a defect."
       },
       {
         "item": "/Account/AccessDenied and /Account/AuthenticationFailed",
-        "reason": "They return plain text with 403 and 401 status, not HTML pages. Not assessable as web pages."
+        "reason": "They return plain text with 403 and 401 status, not styled HTML pages. access-denied was scanned (the browser's plain-text document: no title, no language, no landmarks); /Account/AuthenticationFailed was not. An unknown URL (/NoSuchPage) returns an empty 404 and cannot be scanned."
       },
       {
-        "item": "Recheck pages and wizard steps that need earlier session state (CreateQuestions, CreateResult, EditQuestions, MIDetails, DetailsReChecks)",
-        "reason": "Reachable only through multi-step session state or data that was not seeded; not scanned. Their form patterns match the scanned states but were not sampled."
+        "item": "Recheck pages and MI and export pages whose controllers fail on the seeded data",
+        "reason": "On the seeded data these failed with server errors and could not be scanned: OutboundCorrespondenceReCheck DetailsReCheck (view line 159) and DetailsReChecks (controller line 250) with an index out of range, CreateReCheckQuestions (view line 61, null Question), BankAccountReCheck CreateBankReCheckQuestions (_QuestionBlockReCheck line 26), BankAccountDetailsReChecks (controller line 404), EditBankReCheckQuestions (partial _QuestionBlock not found under Views/BankAccountReCheck), OutboundCorrespondenceMI MIDetails (MIService.cs line 515), OutboundCorrespondence Export (ExportService.cs line 425) and DeleteReCheckView. Some may be caused by thin seed data and need confirming with realistic data. Pages that rendered (EditReCheckQuestions, BankAccountDetailsReCheck) were scanned."
       }
     ]
   },
@@ -69,8 +69,8 @@
       "Microsoft Edge (Chromium) only. No Firefox or Safari, and no real mobile device.",
       "The test user holds all seven roles, so role-specific differences and denied states were not scanned.",
       "Test authentication replaced Entra sign-in; the real sign-in flow, 3.3.8 and session expiry behaviour were not exercised.",
-      "Data was seeded (six checks, two people). Long lists, empty lists, locked checks and the recheck flow were not exercised.",
-      "Wizard steps that need session state, MI result details, the recheck pages and the Excel export were not scanned.",
+      "Data was seeded (eight checks, five people). Long lists, empty lists and locked checks were not exercised; several re-check, MI and export pages failed on the thin seed data (see scope.excluded).",
+      "The create wizard's questions and result steps could not be reached through the UI (HTTP 500 on CreateQuestions) and were not scanned.",
       "The /Error page crashes (HTTP 500) so error handling pages could not be assessed.",
       "Time limits: the cookie lifetime is 30 minutes in Services/ApplicationServices.cs. How it behaves at expiry was not tested."
     ]
@@ -93,7 +93,7 @@
       "level": "A",
       "web": {
         "result": "na",
-        "evidence": "No audio or video in any view and no media found by the scanner's media check on 32 scanned states; searched Views for audio, video, iframe and embed elements."
+        "evidence": "No audio or video in any view and no media found by the scanner's media check on 39 scanned states; searched Views for audio, video, iframe and embed elements."
       },
       "entra": {
         "result": "not-tested",
@@ -165,7 +165,7 @@
       "level": "A",
       "web": {
         "result": "pass",
-        "evidence": "Reading order follows source order in the Bootstrap grid layout; the Tab order check found no jumps across 32 scanned states."
+        "evidence": "Reading order follows source order in the Bootstrap grid layout; the Tab order check found no jumps across 39 scanned states."
       },
       "entra": {
         "result": "not-tested",
@@ -249,7 +249,7 @@
       "level": "AA",
       "web": {
         "result": "pass",
-        "evidence": "The resize-text check at 200% zoom raised no cut-off text on 32 scanned states."
+        "evidence": "The resize-text check at 200% zoom raised no cut-off text on 39 scanned states."
       },
       "entra": {
         "result": "not-tested",
@@ -297,7 +297,7 @@
       "level": "AA",
       "web": {
         "result": "pass",
-        "evidence": "The text-spacing check applied the WCAG spacing values on 32 scanned states and found nothing newly cut off."
+        "evidence": "The text-spacing check applied the WCAG spacing values on 39 scanned states and found nothing newly cut off."
       },
       "entra": {
         "result": "not-tested",
@@ -321,7 +321,7 @@
       "level": "A",
       "web": {
         "result": "pass",
-        "evidence": "The keyboard sweep reached every interactive element on 32 scanned states; no keyboard-unreachable failure."
+        "evidence": "The keyboard sweep reached every interactive element on 39 scanned states; no keyboard-unreachable failure."
       },
       "entra": {
         "result": "not-tested",
@@ -333,7 +333,7 @@
       "level": "A",
       "web": {
         "result": "pass",
-        "evidence": "No keyboard trap on 32 scanned states after repeated Tab presses."
+        "evidence": "No keyboard trap on 39 scanned states after repeated Tab presses."
       },
       "entra": {
         "result": "not-tested",
@@ -393,7 +393,7 @@
       "level": "A",
       "web": {
         "result": "fail",
-        "evidence": "There is no skip link (the first Tab stop is the brand link) and axe reports no main landmark on 32 states; the fixed navbar repeats on every page."
+        "evidence": "There is no skip link (the first Tab stop is the brand link) and axe reports no main landmark on the 39 states; the fixed navbar repeats on every page."
       },
       "entra": {
         "result": "not-tested",
@@ -417,7 +417,7 @@
       "level": "A",
       "web": {
         "result": "pass",
-        "evidence": "Tab order follows the visual order on 32 scanned states; no positive tabindex was found."
+        "evidence": "Tab order follows the visual order on 39 scanned states; no positive tabindex was found."
       },
       "entra": {
         "result": "not-tested",
@@ -465,7 +465,7 @@
       "level": "AA",
       "web": {
         "result": "pass",
-        "evidence": "The focus-visible check found a visible change at every Tab stop on 32 scanned states. Contrast of the indicator is reported under 1.4.11."
+        "evidence": "The focus-visible check found a visible change at every Tab stop on 39 scanned states. Contrast of the indicator is reported under 1.4.11."
       },
       "entra": {
         "result": "not-tested",
@@ -477,7 +477,7 @@
       "level": "AA",
       "web": {
         "result": "pass",
-        "evidence": "The focus-obscured check found no focused element fully hidden by the fixed top navbar on 32 scanned states."
+        "evidence": "The focus-obscured check found no focused element fully hidden by the fixed top navbar on 39 scanned states."
       },
       "entra": {
         "result": "not-tested",
@@ -549,7 +549,7 @@
       "level": "AA",
       "web": {
         "result": "pass",
-        "evidence": "axe target-size (WCAG 2.2 AA) raised no violations on 32 scanned states."
+        "evidence": "axe target-size (WCAG 2.2 AA) raised no violations on 39 scanned states."
       },
       "entra": {
         "result": "not-tested",
@@ -585,7 +585,7 @@
       "level": "A",
       "web": {
         "result": "pass",
-        "evidence": "The on-focus check found no context change on focus on 32 scanned states."
+        "evidence": "The on-focus check found no context change on focus on 39 scanned states."
       },
       "entra": {
         "result": "not-tested",
@@ -693,7 +693,7 @@
       "level": "A",
       "web": {
         "result": "not-tested",
-        "evidence": "Redundant entry across the multi-step create wizard was not walked through."
+        "evidence": "Redundant entry across the multi-step create wizard could not be walked through: step 2 (CreateQuestions) returns HTTP 500 on first visit, so a user cannot reach steps 2 and 3 through the UI."
       },
       "entra": {
         "result": "not-tested",
@@ -737,7 +737,14 @@
       }
     }
   },
-  "dismissed": [],
+  "dismissed": [
+    {
+      "rule": "html-has-lang",
+      "page": "access-denied",
+      "sc": "3.1.1",
+      "reason": "/Account/AccessDenied returns the plain-text body 'You do not have permission to access this resource.' (Content-Type text/plain, HTTP 403). The `<html>` element axe reports is the one Edge wraps around a text document; the application emits no markup that could carry a lang attribute. The cause is the plain-text response, which is recorded under 2.4.2 and in scope.excluded, not a missing lang in a template. The real pages set `lang` in _Layout.cshtml (axe html-has-lang passed on every other state)."
+    }
+  ],
   "issues": [
     {
       "id": "WQ-01",
@@ -775,7 +782,13 @@
         "oc-challenge",
         "oc-mi-index",
         "oc-mi-results",
-        "ba-challenge"
+        "ba-challenge",
+        "oc-edit-questions",
+        "oc-challenge-questions",
+        "oc-challenge-amendment",
+        "oc-recheck-edit-questions",
+        "ba-recheck-details",
+        "ba-challenge-questions"
       ],
       "impact": "Screen reader and voice-control users cannot tell what a field is for.",
       "fix": "Give every control a `<label for>` with the control id, or `aria-label` where no visible label is wanted (for example the list search box `#sRef`). Replace `Html.DropDownList(\"SchemeId\", ...)` calls with `Html.DropDownListFor` plus `Html.LabelFor`, and wrap radio groups in `<fieldset><legend>`.",
@@ -855,7 +868,13 @@
         "ba-general-details",
         "ba-create-general",
         "ba-edit-general",
-        "ba-challenge"
+        "ba-challenge",
+        "oc-edit-questions",
+        "oc-challenge-questions",
+        "oc-challenge-amendment",
+        "oc-recheck-edit-questions",
+        "ba-recheck-details",
+        "ba-challenge-questions"
       ],
       "impact": "Keyboard and low-vision users lose track of focus and cannot see where a field starts.",
       "fix": "Add `:focus-visible { outline: 3px solid #005fcc; outline-offset: 2px; }` for the content area and a white outline on the navbar. Use `border-color: #767676` (4.5:1) for `.form-control`.",
@@ -903,7 +922,14 @@
         "admin-unlock-oc",
         "admin-unlock-ba",
         "admin-access-oc",
-        "admin-access-ba"
+        "admin-access-ba",
+        "oc-edit-questions",
+        "oc-challenge-questions",
+        "oc-challenge-amendment",
+        "oc-recheck-edit-questions",
+        "ba-recheck-details",
+        "ba-challenge-questions",
+        "access-denied"
       ],
       "impact": "Keyboard users tab through the navigation on every page; screen reader users cannot identify pages from the title.",
       "fix": "Add `<a class=\"skip-link\" href=\"#main\">Skip to main content</a>` as the first element in body, change `body-content` to `<main id=\"main\" tabindex=\"-1\">`, and set `@ViewData[\"Title\"] - Quality Check Portal` in the layout with a title in each view.",
@@ -919,10 +945,24 @@
       "detail": "`<meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge, width=device-width, initial-scale=1.0\">` carries the viewport values, so they are ignored. The tile images are 300px wide and some buttons use fixed margins (`margin-left:700px`).",
       "pages": [
         "home",
+        "oc-index",
+        "oc-index-locked",
+        "oc-complete",
+        "oc-outstanding",
+        "oc-mi-index",
+        "oc-mi-results",
+        "ba-index",
+        "ba-complete",
+        "ba-outstanding",
+        "ba-details-notapproved",
+        "ba-recheck-details",
+        "ba-challenge-questions",
         "admin-index-oc",
         "admin-index-ba",
         "admin-email-oc",
-        "admin-email-ba"
+        "admin-email-ba",
+        "admin-unlock-oc",
+        "admin-unlock-ba"
       ],
       "impact": "Users who zoom or use a narrow window must scroll in two directions.",
       "fix": "Use `<meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\" /><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />`, add `img { max-width: 100%; height: auto; }` and replace inline fixed margins with classes.",

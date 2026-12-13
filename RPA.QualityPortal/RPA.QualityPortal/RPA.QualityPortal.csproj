@@ -24,6 +24,7 @@
     <PackageReference Include="Microsoft.Identity.Web" Version="4.16.1" />
     <!-- Pinned above the vulnerable version that would otherwise be pulled in transitively (AppCAT Security.0103) -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
     <PackageReference Include="X.PagedList.Mvc.Core" Version="10.6.0" />
   </ItemGroup>

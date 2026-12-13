@@ -30,7 +30,7 @@ namespace RPA.QualityPortal.Models.CheckTypes
         {
             get
             {
-                return string.Format(UniqueIdentifierPrefix.Text + UniqueId);
+                return (UniqueIdentifierPrefix?.Text ?? "") + UniqueId;
             }
         }
 
@@ -52,7 +52,7 @@ namespace RPA.QualityPortal.Models.CheckTypes
         {
             get
             {
-                return string.Format(CRMRefPrefix.Text + CRMRef);
+                return (CRMRefPrefix?.Text ?? "") + CRMRef;
             }
         }
 

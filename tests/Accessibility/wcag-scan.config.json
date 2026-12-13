@@ -156,6 +156,46 @@
       "path": "/BankAccount/Challenge?CheckId=5"
     },
     {
+      "id": "oc-edit-questions",
+      "name": "Outbound: edit wizard step 2 (questions)",
+      "path": "/OutboundCorrespondence/EditGeneral?CheckId=1",
+      "steps": [
+        { "click": "#EditGeneral input[type=submit]" },
+        { "waitForUrl": "EditQuestions" },
+        { "wait": 500 }
+      ]
+    },
+    {
+      "id": "oc-challenge-questions",
+      "name": "Outbound: challenge questions",
+      "path": "/OutboundCorrespondence/ChallengeQuestions?CheckId=2"
+    },
+    {
+      "id": "oc-challenge-amendment",
+      "name": "Outbound: challenge amendment reason",
+      "path": "/OutboundCorrespondence/ChallengeAmendmentReason?CheckId=2"
+    },
+    {
+      "id": "oc-recheck-edit-questions",
+      "name": "Outbound re-check: edit questions",
+      "path": "/OutboundCorrespondenceReCheck/EditReCheckQuestions?ReCheckId=6"
+    },
+    {
+      "id": "ba-recheck-details",
+      "name": "Bank re-check: details",
+      "path": "/BankAccountReCheck/BankAccountDetailsReCheck?CheckId=5"
+    },
+    {
+      "id": "ba-challenge-questions",
+      "name": "Bank: challenge questions",
+      "path": "/BankAccount/ChallengeQuestions?CheckId=5"
+    },
+    {
+      "id": "access-denied",
+      "name": "Access denied",
+      "path": "/Account/AccessDenied"
+    },
+    {
       "id": "admin-index-oc",
       "name": "Admin: outbound index",
       "path": "/Admin/Index?checkType=OutboundCorrespondence"

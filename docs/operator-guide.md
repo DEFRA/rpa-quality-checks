@@ -183,8 +183,8 @@ Run after `app.bicep`. Items marked (A) come from the infrastructure guide's lis
 - [ ] Each of the seven app roles reaches only its pages (README permission matrix); a user with no role is denied.
 - [ ] The audit claim is present and the staff number resolves to a name in `People`.
 - [ ] Complete a Bank Account check end to end and verify it saves, exports CSV and rechecks.
-- [ ] Complete an Outbound Correspondence check. **Expected to fail today**: the create wizard returns HTTP 500 on submit
-      (known limitation L4); do not accept a release as functionally complete until it is fixed.
+- [ ] Complete an Outbound Correspondence check. **Expected to fail today**: step 1 is fixed, but the create wizard still
+      returns HTTP 500 at step 2 (`CreateQuestions`, known limitation L4); do not accept a release as functionally complete until it is fixed.
 - [ ] Cookies and anti-forgery survive a replica or revision change, showing the shared key ring works. (A)
 - [ ] The Blob key ring exists and the key wrapping works (no `ForbiddenByConnection` or authorization errors in logs).
 - [ ] Mail, if enabled: a send as the approved mailbox works and a send as another mailbox is refused.
@@ -206,7 +206,7 @@ Run after `app.bicep`. Items marked (A) come from the infrastructure guide's lis
 | Key bootstrap fails with `ForbiddenByConnection` or a CLI error | The host is not on the private network, or the operator lacks Key Vault Crypto Officer. Do not open the vault. |
 | Image pull or secret resolution fails | Role propagation not complete, or the secret name is wrong. Verify `AcrPull` and `Key Vault Secrets User`, then retry. |
 | Mail not arriving | `Mail__Enabled` is not `true` (a warning is logged and nothing is sent), or Exchange authorisation is missing. HTTP 202 only means accepted. A failed send is not retried. |
-| Outbound Correspondence create returns 500 | Known limitation L4; not caused by deployment. |
+| Outbound Correspondence create returns 500 | Known limitation L4 (step 2, `CreateQuestions`); not caused by deployment. |
 | Wrong or empty page after redirect | Check `AllowedHosts`, `ReverseProxy__KnownIPNetworks__0` and `HttpsRedirection__HttpsPort`. |
 
 Roll back an application failure by redeploying the last known-good image digest and configuration; keep the foundation,

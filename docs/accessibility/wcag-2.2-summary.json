@@ -1,6 +1,6 @@
 {
   "product": "RPA Quality Check Portal",
-  "date": "2026-12-10",
+  "date": "2026-12-13",
   "target": "AA",
   "verdict": {
     "kind": "fail",
@@ -160,5 +160,5 @@
       "bestPct": 100
     }
   ],
-  "statesScanned": 32
+  "statesScanned": 39
 }

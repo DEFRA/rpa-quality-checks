@@ -2,7 +2,7 @@
 
 **Application:** RPA Quality Check Portal (`rpa-quality-checks`)
 **Standard and level:** WCAG 2.2 Level AA
-**Assessed:** 2026-12-10
+**Assessed:** 2026-12-13
 
 ## Result
 
@@ -28,12 +28,16 @@ Status Messages. Each has an issue with the affected pages and a concrete fix in
 
 ## Scope and limits
 
-- 32 page states were scanned in a browser with axe-core, plus keyboard, focus, reflow, zoom and text-spacing checks.
+- 39 page states were scanned in a browser (Microsoft Edge 159, axe-core 4.14.1), plus keyboard, focus, reflow, zoom and text-spacing checks.
 - The scan ran against a temporary test host and a disposable SQL Server, because real Microsoft Entra sign-in cannot
   be used in the development environment. The host is not part of the repository.
-- The Outbound Correspondence create wizard could not be scanned past its submit step: the submit returns HTTP 500
-  (see [known-limitations.md](../handover/known-limitations.md), L4). Wizard result and confirmation states are not
-  covered.
+- Outbound Correspondence create wizard, re-checked on 2026-12-13 after the null-safe getter fix: step 1 submit
+  (`POST CreateGeneral`) no longer returns HTTP 500 and redirects to `CreateQuestions`. Step 2 is still broken:
+  `GET CreateQuestions` returns HTTP 500 on first visit (the controller discards the result of `CreateListQuestions`
+  and returns a null model; `CreateQuestions.cshtml` line 37). Steps 2 and 3 therefore cannot be scanned as a user
+  sees them. Posting step 2 directly reached `CreateResult` (200) and the final save redirected to `Details`.
+- `/Error` still returns HTTP 500 (`_Layout.cshtml` line 29, `ViewBag.CheckType`), and several re-check, MI and export
+  pages failed on the seed data; see `scope.excluded` in wcag-assessment.json.
 - Microsoft Entra sign-in is hosted by Microsoft and is outside the team's control. It was marked not tested.
 - No screen-reader or voice-control testing was performed. Independent accessibility testing remains with Defra and
   Atos.

@@ -164,12 +164,12 @@ dotnet test .\RPA.QualityPortal.Tests\RPA.QualityPortal.Tests.csproj --no-build 
 The test project (NUnit 3, Moq, EF Core SQLite, `Microsoft.AspNetCore.Mvc.Testing`) has controller, service,
 authentication and permission tests, plus an SBI attribute test. Authentication tests use fictional role values and an
 in-process server with real protected cookies and offline OIDC metadata. They do not contact Entra or any database
-server. At handover: 423 tests, 423 passed, 0 failed, 0 skipped; Release build with 0 errors and 2 NU1903 warnings
+server. At handover: 425 tests, 425 passed, 0 failed, 0 skipped; Release build with 0 errors and 0 warnings
 ([validation](./handover/validation.md)).
 
 Other checks:
 
-- Seven smoke tests ran the Release build against a disposable SQL Server (start-up, migration, health, anonymous pages).
+- Eight smoke tests ran the Release build against a disposable SQL Server (start-up, migration, health, anonymous pages, the Outbound wizard over HTTP).
 - The accessibility assessment is in [docs\accessibility](./accessibility/README.md); its scan configuration is
   [tests\Accessibility\wcag-scan.config.json](../tests/Accessibility/wcag-scan.config.json). The assessed portal does
   not conform to WCAG 2.2 AA (36 of 55 criteria met).
@@ -185,15 +185,16 @@ ring, Application Insights, the container image build, and the Bicep and Entra s
 
 Full list: [known-limitations.md](./handover/known-limitations.md). The ones that matter when changing code:
 
-- **L4 - Outbound Correspondence wizard returns HTTP 500 on submit.** In `Models\CheckTypes\OutboundCorrespondence.cs` the
-  computed properties `UniqueIdentifierFull` (`UniqueIdentifierPrefix.Text + UniqueId`) and `CrmReferenceFull`
-  (`CRMRefPrefix.Text + CRMRef`) dereference the navigation properties `UniqueIdentifierPrefix` and `CRMRefPrefix`.
-  `UniqueIdentifierPrefix` is null on the submitted model (handover validation), which throws a `NullReferenceException`;
-  `CrmReferenceFull` has the same pattern with `CRMRefPrefix`. Not fixed. Whether the original application behaved the
-  same way has not been established. This blocks a `Met` status for functional validation.
+- **L4 - Outbound Correspondence wizard cannot be completed.** Step 1 is fixed: in `Models\CheckTypes\OutboundCorrespondence.cs`
+  `UniqueIdentifierFull` and `CrmReferenceFull` now use `(Prefix?.Text ?? "") + value`, covered by
+  `OutboundCorrespondenceModelTest`. Step 2 still fails: `GET /OutboundCorrespondence/CreateQuestions` returns 500 because
+  the action discards the result of `CreateListQuestions(...)` and returns a null model (`CreateQuestions.cshtml` line 37).
+  Later steps saved a check when posted directly. Whether the original application behaved the same way has not been
+  established. This blocks a `Met` status for functional validation. Other failing pages are L10.
 - **L6 - wizard state is in memory** (`SessionStore`).
-- **L2 - NU1903** advisory for `Microsoft.Bcl.Cryptography` 10.0.2 in the test project.
+- **L2 - NU1903** (closed): `Microsoft.Bcl.Cryptography` is pinned to 10.0.16 in both projects.
 - **L5 - accessibility** failures (10 criteria failing, 9 not tested).
+- **L10 - other failing pages** (error page, re-checks, MI details, export); see known-limitations.md.
 
 ## Compatibility cautions
 
