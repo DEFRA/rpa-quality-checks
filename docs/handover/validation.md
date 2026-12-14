@@ -15,11 +15,38 @@ What was run, with what result, and what was not.
 
 | Check | Command | Result |
 |---|---|---|
-| Build | `dotnet build RPA.QualityPortal.sln -c Release` (in `RPA.QualityPortal`) | Succeeded: 0 errors, 0 warnings. A direct `Microsoft.Bcl.Cryptography` 10.0.16 reference in both projects overrides the vulnerable 10.0.2 (GHSA-jhxf-6qff-p2jg); `dotnet list package --include-transitive --vulnerable` reports none |
-| Unit tests | `dotnet test RPA.QualityPortal.sln -c Release --no-build` | 425 total: 425 passed, 0 failed, 0 skipped (1 m 10 s). Includes two new tests in `OutboundCorrespondenceModelTest.cs` for the null-safe getters |
+| Build | `dotnet build RPA.QualityPortal.sln -c Release` (in `RPA.QualityPortal`) | Succeeded: 0 errors, 0 warnings. A direct `Microsoft.Bcl.Cryptography` 10.0.16 reference in both projects overrides the vulnerable 10.0.2 (GHSA-jhxf-6qff-p2jg); `dotnet list package --include-transitive --vulnerable` reports none. Re-run 2026-12-14 with .NET SDK 11.0.101 after the session-store change below; still 0 errors, 0 warnings |
+| Unit tests | `dotnet test RPA.QualityPortal.sln -c Release --no-build` | 430 total: 430 passed, 0 failed, 0 skipped (1 m 24 s). Includes two earlier tests in `OutboundCorrespondenceModelTest.cs` for the null-safe getters, plus 5 new tests in `SessionStoreTests.cs` for the Azure SQL-backed session store (see below) |
 | Container image | `docker build --target production -t rpa-quality-checks:<version> --build-arg BUILD_VERSION=<version> --build-arg VCS_REF=$(git rev-parse HEAD) --build-arg BUILD_DATE=$(Get-Date -AsUTC -Format s)Z -f Dockerfile .` | **Not completed.** The build stopped at `dotnet restore` inside the container with NU1301 (SSL handshake failure reaching `api.nuget.org`). The Dockerfile maps the three build arguments to `org.opencontainers.image.version`, `revision` and `created`. The full image was not built |
 
-Skipped tests: none.
+Skipped tests: none. `SessionStoreTests.cs` (5 tests) self-skips with `Assert.Ignore` when the
+`QUALITYPORTAL_TEST_SESSION_CONNECTION` environment variable naming a reachable SQL Server is not set, so the suite
+stays green without Docker; they ran for real for this handover (below).
+
+## Session store: in-process cache replaced with Azure SQL Database (2026-12-14)
+
+`SessionStore.cs` previously held the in-progress check-wizard state in `IMemoryCache`, which is lost on restart and
+not shared between Azure Container Apps replicas (L6). It now persists each session's key/value pairs as JSON rows in
+a `dbo.SessionStore` table in the `QualityContext` Azure SQL Database (same connection string as the quality
+database), with the table created automatically on first use and expired rows purged opportunistically.
+
+**Defect found and fixed during validation:** the first version serialized values with
+`JsonConvert.SerializeObject(value, settings)` under `TypeNameHandling.Auto`. A throwaway console check showed that,
+at the root of `object`-typed `Get`/`Set` calls, `Auto` only embeds `$type` when the declared and actual types differ
+— and the convenience overloads used leave the declared type unset, so it never did. The result: every complex value
+(a `BankAccount`, a `List<QuestionAnswer>`, an array) came back from `Get` as a `Newtonsoft.Json.Linq.JObject` or
+`JArray`, not its original CLR type, so any `Session[...] as T` cast anywhere in the application would silently return
+null. The fix passes `typeof(object)` as the explicit declared type to both `SerializeObject` and `DeserializeObject`,
+which makes `Auto` write and honour `$type` as intended. Verified empirically (see below) before and after the fix.
+
+| Check | Command | Result |
+|---|---|---|
+| Round-trip behaviour, isolated from the app | Ad-hoc console program referencing `Newtonsoft.Json` 13.0.4, both before and after the fix | Before: a `List<int>`-bearing object and a `string[]` both deserialized as `JObject`/`JArray`. After (declared type `typeof(object)`): both deserialized back to their original CLR types, and `$type` is present in the JSON |
+| Integration tests against a real SQL Server | `docker run ... mcr.microsoft.com/mssql/server:2022-latest`, then `dotnet test RPA.QualityPortal.sln -c Release --no-build --filter "FullyQualifiedName~SessionStoreTests"` with `QUALITYPORTAL_TEST_SESSION_CONNECTION` set | 5 total: 5 passed, 0 failed (8 s). Covers: a complex object (with a nested list) round-trips to its original CLR type and property values; a value set by one `SessionStore` instance is read back by a second instance for the same session (simulating a replica restart or a different replica); two different sessions do not see each other's values; `Clear()` removes the session's row so a later read returns null; setting a key to null removes only that key, leaving others intact |
+| Same filter, no database configured | `dotnet test ... --filter "FullyQualifiedName~SessionStoreTests"` with the environment variable unset | 5 total: 5 skipped, 0 failed — confirms the tests do not break a build/CI run without Docker or a reachable SQL Server |
+
+Not run here: a real Azure Container Apps replica restart or rolling update against this store (see
+[integrations.md](./integrations.md)).
 
 ## Smoke tests (criteria 4 and 5)
 

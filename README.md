@@ -40,9 +40,11 @@ the vault (RBAC authorization model, not legacy access policies).
 ASP.NET Core's Data Protection key ring encrypts the auth cookie and the
 antiforgery token. Without a shared key ring, each Azure Container Apps replica
 generates its own ephemeral keys, so a cookie issued by one replica fails to
-decrypt on another - breaking sign-in (and losing the in-progress check-wizard
-session held in `IMemoryCache`, see `SessionStore.cs`) whenever a request lands
-on a different replica or a replica restarts.
+decrypt on another - breaking sign-in whenever a request lands on a different
+replica or a replica restarts. The in-progress check-wizard session itself
+(see `SessionStore.cs`) is persisted in the `QualityContext` Azure SQL Database
+rather than in-process memory, so it already survives a replica restart and is
+shared across replicas without any extra configuration here.
 
 | Key | Requirement |
 |---|---|
