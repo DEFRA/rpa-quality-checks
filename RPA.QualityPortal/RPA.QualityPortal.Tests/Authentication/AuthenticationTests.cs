@@ -59,11 +59,31 @@ public class AuthenticationTests
     [TestCase("Authorization:BasicAccessRole", "Quality Checks: Basic Access")]
     [TestCase("Authorization:BasicAccessRole", ".invalid")]
     [TestCase("Authorization:BasicAccessRole", "Test.Permission.1")]
+    [TestCase("Authentication:InactivityTimeoutMinutes", "0")]
+    [TestCase("Authentication:InactivityTimeoutMinutes", "-5")]
+    [TestCase("Authentication:InactivityTimeoutMinutes", "not-a-number")]
     public void InvalidConfigurationFailsClosed(string key, string value)
     {
         var settings = Settings();
         settings[key] = value;
         Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddQualityPortalApplication(Configuration(settings)));
+    }
+
+    // DDTS NFR: sessions must terminate after inactivity and require re-authentication. The idle
+    // threshold defaults to 30 minutes but is configurable via Authentication:InactivityTimeoutMinutes.
+    [TestCase(null, 30)]
+    [TestCase("15", 15)]
+    [TestCase("90", 90)]
+    public void InactivityTimeoutIsConfigurable(string configuredMinutes, int expectedMinutes)
+    {
+        var settings = Settings();
+        if (configuredMinutes != null)
+            settings["Authentication:InactivityTimeoutMinutes"] = configuredMinutes;
+        var services = new ServiceCollection().AddLogging();
+        services.AddQualityPortalApplication(Configuration(settings));
+        using var provider = services.BuildServiceProvider();
+        var cookie = provider.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get("Cookies");
+        Assert.AreEqual(TimeSpan.FromMinutes(expectedMinutes), cookie.ExpireTimeSpan);
     }
 
     [Test]

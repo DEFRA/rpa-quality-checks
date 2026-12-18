@@ -33,6 +33,7 @@ public static class ApplicationServices
         var permissions = new QualityPermissions(roles);
         var qualityConnection = Required(configuration, "ConnectionStrings:QualityContext");
         var peopleConnection = Required(configuration, "ConnectionStrings:PeopleContext");
+        var inactivityTimeoutMinutes = RequiredInactivityTimeoutMinutes(configuration);
 
         services.AddAuthentication(options =>
         {
@@ -82,7 +83,10 @@ public static class ApplicationServices
             options.Cookie.SameSite = SameSiteMode.Lax;
             options.Cookie.Path = "/";
             options.AccessDeniedPath = "/Account/AccessDenied";
-            options.ExpireTimeSpan = TimeSpan.FromMinutes(30);
+            // DDTS NFR: terminate sessions after inactivity and require re-authentication. Sliding
+            // expiration renews the cookie on activity; the idle threshold is configurable so it can
+            // be tuned per environment without a code change, and defaults to 30 minutes when unset.
+            options.ExpireTimeSpan = TimeSpan.FromMinutes(inactivityTimeoutMinutes);
             options.SlidingExpiration = true;
         });
         services.AddSingleton(permissions);
@@ -140,6 +144,13 @@ public static class ApplicationServices
         if (!int.TryParse(configuration["HttpsRedirection:HttpsPort"] ?? "443", out var httpsPort) || httpsPort is < 1 or > 65535)
             throw new InvalidOperationException("HttpsRedirection:HttpsPort must be a valid HTTPS port.");
         return httpsPort;
+    }
+
+    private static int RequiredInactivityTimeoutMinutes(IConfiguration configuration)
+    {
+        if (!int.TryParse(configuration["Authentication:InactivityTimeoutMinutes"] ?? "30", out var minutes) || minutes <= 0)
+            throw new InvalidOperationException("Authentication:InactivityTimeoutMinutes must be a positive number of minutes.");
+        return minutes;
     }
 
     private static string Required(IConfiguration configuration, string key) =>
