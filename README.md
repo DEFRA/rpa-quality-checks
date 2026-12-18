@@ -42,9 +42,9 @@ antiforgery token. Without a shared key ring, each Azure Container Apps replica
 generates its own ephemeral keys, so a cookie issued by one replica fails to
 decrypt on another - breaking sign-in whenever a request lands on a different
 replica or a replica restarts. The in-progress check-wizard session itself
-(see `SessionStore.cs`) is persisted in the `QualityContext` Azure SQL Database
-rather than in-process memory, so it already survives a replica restart and is
-shared across replicas without any extra configuration here.
+(see `SessionStore.cs`) is persisted in **Azure Managed Redis** (TD04: Workflow
+Session State) rather than in-process memory, so it already survives a replica
+restart and is shared across replicas without any extra configuration here.
 
 | Key | Requirement |
 |---|---|
@@ -54,6 +54,15 @@ shared across replicas without any extra configuration here.
 Both are optional and independently gated - leaving them unset keeps the
 previous (single-replica-only) default key ring behavior, which remains correct
 for local development and a confirmed single-replica deployment.
+
+### Workflow session state (Azure Managed Redis)
+
+| Key | Requirement |
+|---|---|
+| `Redis:HostName` | Required unless `Redis:ConnectionString` is set. The Azure Managed Redis endpoint. |
+| `Redis:Port` | Optional, defaults to `10000`. |
+| `Redis:ManagedIdentityClientId` | Required unless `Redis:ConnectionString` is set. GUID client ID of the app's managed identity; authenticates to Redis via Microsoft Entra ID, never a key. |
+| `Redis:ConnectionString` | Local/offline development and automated tests only, e.g. `localhost:6379`. Never set this in a deployed environment. |
 
 | Key | Requirement |
 |---|---|

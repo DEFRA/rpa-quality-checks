@@ -191,7 +191,7 @@ Full list: [known-limitations.md](./handover/known-limitations.md). The ones tha
   the action discards the result of `CreateListQuestions(...)` and returns a null model (`CreateQuestions.cshtml` line 37).
   Later steps saved a check when posted directly. Whether the original application behaved the same way has not been
   established. This blocks a `Met` status for functional validation. Other failing pages are L10.
-- **L6 - wizard state is in memory** (`SessionStore`).
+- **L6 - wizard state now in Azure Managed Redis** (`SessionStore.cs`, TD04), replacing an interim Azure SQL Database store; the live round trip and infra provisioning are open.
 - **L2 - NU1903** (closed): `Microsoft.Bcl.Cryptography` is pinned to 10.0.16 in both projects.
 - **L5 - accessibility** failures (10 criteria failing, 9 not tested).
 - **L10 - other failing pages** (error page, re-checks, MI details, export); see known-limitations.md.

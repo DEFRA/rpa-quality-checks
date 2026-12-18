@@ -29,7 +29,11 @@ public class AuthenticationTests
             ["AzureAd:ClientSecret"] = "test-only-not-a-credential",
             ["Identity:AuditNameClaimType"] = "staff",
             ["ConnectionStrings:QualityContext"] = "Data Source=.;Initial Catalog=UnusedQuality;Integrated Security=True",
-            ["ConnectionStrings:PeopleContext"] = "Data Source=.;Initial Catalog=UnusedPeople;Integrated Security=True"
+            ["ConnectionStrings:PeopleContext"] = "Data Source=.;Initial Catalog=UnusedPeople;Integrated Security=True",
+            // Unreachable on purpose: these tests exercise registration/config validation, not an
+            // actual round trip. The dedicated SessionStoreTests.cs integration tests run against a
+            // real Redis (gated by QUALITYPORTAL_TEST_REDIS_CONNECTION) instead.
+            ["Redis:ConnectionString"] = "localhost:6666,abortConnect=false,connectTimeout=100,connectRetry=0"
         };
         for (var index = 0; index < PermissionTests.Permissions.Length; index++)
             settings["Authorization:" + QualityPermissions.ConfigurationKeys[PermissionTests.Permissions[index]]] = "Test.Permission." + index;
@@ -84,6 +88,22 @@ public class AuthenticationTests
         using var provider = services.BuildServiceProvider();
         var cookie = provider.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get("Cookies");
         Assert.AreEqual(TimeSpan.FromMinutes(expectedMinutes), cookie.ExpireTimeSpan);
+    }
+
+    // TD04 (Workflow Session State): without a local/test Redis:ConnectionString override, production
+    // must authenticate to Azure Managed Redis with a user-assigned managed identity, not a key.
+    [Test]
+    public void RedisRequiresHostNameAndManagedIdentityWhenNoConnectionStringOverride()
+    {
+        var settings = Settings();
+        settings.Remove("Redis:ConnectionString");
+        Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddQualityPortalApplication(Configuration(settings)));
+
+        settings["Redis:HostName"] = "example.redis.azure.net";
+        Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddQualityPortalApplication(Configuration(settings)));
+
+        settings["Redis:ManagedIdentityClientId"] = "11111111-1111-1111-1111-111111111111";
+        Assert.DoesNotThrow(() => new ServiceCollection().AddQualityPortalApplication(Configuration(settings)));
     }
 
     [Test]

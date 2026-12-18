@@ -1,31 +1,40 @@
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Configuration;
 using Moq;
 using NUnit.Framework;
 using RPA.QualityPortal.Infrastructure;
+using RPA.QualityPortal.Services;
 
 namespace RPA.QualityPortal.Tests.Infrastructure
 {
-    // Exercises the Azure SQL Database-backed SessionStore against a real SQL Server, so the
-    // persistence, isolation and type round-tripping it depends on are proven rather than assumed.
-    // Set QUALITYPORTAL_TEST_SESSION_CONNECTION to a reachable database to run these; otherwise
-    // they are skipped (there is no SQL Server available in every environment that runs the suite).
+    // Exercises the Azure Managed Redis-backed SessionStore (TD04: Workflow Session State) against
+    // a real Redis server, so the persistence, isolation and type round-tripping it depends on are
+    // proven rather than assumed. Set QUALITYPORTAL_TEST_REDIS_CONNECTION to a reachable
+    // "host:port" (a plain local/offline Redis, no Entra ID auth) to run these; otherwise they are
+    // skipped (there is no Redis available in every environment that runs the suite).
     [TestFixture]
     public class SessionStoreTests
     {
         private const string CookieName = ".QualityPortal.Session";
 
         private static readonly string ConnectionString =
-            Environment.GetEnvironmentVariable("QUALITYPORTAL_TEST_SESSION_CONNECTION");
+            Environment.GetEnvironmentVariable("QUALITYPORTAL_TEST_REDIS_CONNECTION");
+
+        private static IDistributedCache cache;
 
         [SetUp]
-        public void SkipIfNoDatabaseConfigured()
+        public void SkipIfNoRedisConfigured()
         {
             if (string.IsNullOrEmpty(ConnectionString))
             {
-                Assert.Ignore("QUALITYPORTAL_TEST_SESSION_CONNECTION is not set; skipping SQL-backed session tests.");
+                Assert.Ignore("QUALITYPORTAL_TEST_REDIS_CONNECTION is not set; skipping Redis-backed session tests.");
             }
+
+            cache ??= RedisSessionConfiguration.CreateDistributedCache(new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string> { ["Redis:ConnectionString"] = ConnectionString })
+                .Build());
         }
 
         private static ISessionStore CreateStore(DefaultHttpContext context)
@@ -33,14 +42,7 @@ namespace RPA.QualityPortal.Tests.Infrastructure
             var accessor = new Mock<IHttpContextAccessor>();
             accessor.Setup(x => x.HttpContext).Returns(context);
 
-            var configuration = new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string>
-                {
-                    ["ConnectionStrings:QualityContext"] = ConnectionString
-                })
-                .Build();
-
-            return new SessionStore(accessor.Object, configuration);
+            return new SessionStore(accessor.Object, cache);
         }
 
         private static DefaultHttpContext NewRequestContext(string cookieValue = null)
@@ -88,7 +90,7 @@ namespace RPA.QualityPortal.Tests.Infrastructure
         }
 
         [Test]
-        public void Value_Persists_In_Azure_SQL_Across_A_New_Store_Instance()
+        public void Value_Persists_In_Redis_Across_A_New_Store_Instance()
         {
             var firstRequest = NewRequestContext();
             var firstStore = CreateStore(firstRequest);
@@ -97,8 +99,8 @@ namespace RPA.QualityPortal.Tests.Infrastructure
             var sessionId = IssuedSessionCookie(firstRequest);
 
             // A fresh SessionStore over a fresh request simulates a different app instance (or a
-            // restart) picking up a replica's in-flight session from the shared database, instead
-            // of losing it the way the old in-process cache did.
+            // restart) picking up a replica's in-flight session from the shared cache, instead of
+            // losing it the way the old in-process cache did.
             var secondRequest = NewRequestContext(sessionId);
             var secondStore = CreateStore(secondRequest);
 
@@ -119,7 +121,7 @@ namespace RPA.QualityPortal.Tests.Infrastructure
         }
 
         [Test]
-        public void Clear_Removes_The_Session_Row_From_The_Database()
+        public void Clear_Removes_The_Session_Entry_From_The_Cache()
         {
             var firstRequest = NewRequestContext();
             var firstStore = CreateStore(firstRequest);

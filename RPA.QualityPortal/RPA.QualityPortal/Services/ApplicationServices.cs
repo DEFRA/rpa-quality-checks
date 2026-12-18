@@ -111,8 +111,10 @@ public static class ApplicationServices
         services.AddHttpsRedirection(options => options.HttpsPort = RequiredHttpsPort(configuration));
         services.AddHealthChecks()
             .AddTypeActivatedCheck<SqlReadinessHealthCheck>("quality-sql", failureStatus: null, tags: ["ready"], args: ["QualityContext"])
-            .AddTypeActivatedCheck<SqlReadinessHealthCheck>("people-sql", failureStatus: null, tags: ["ready"], args: ["PeopleContext"]);
-        services.AddScoped<ISessionStore, SessionStore>();
+            .AddTypeActivatedCheck<SqlReadinessHealthCheck>("people-sql", failureStatus: null, tags: ["ready"], args: ["PeopleContext"])
+            .AddCheck<RedisReadinessHealthCheck>("quality-redis-session", failureStatus: null, tags: ["ready"]);
+        // TD04 (Workflow Session State): Azure Managed Redis-backed session store, per the agreed HLD.
+        services.AddQualityPortalRedisSession(configuration);
         services.AddDbContext<QualityContext>(options => options.UseSqlServer(qualityConnection, sql =>
         {
             sql.CommandTimeout(1000);

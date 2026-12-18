@@ -8,7 +8,7 @@ What was run, with what result, and what was not.
 |---|---|
 | Machine | Windows development machine |
 | Tools | .NET SDK 11.0.101 building the `net10.0` target; Docker 29.10.1; git 2.56.1 |
-| Database or other backing service | A disposable SQL Server 2022 container (`mcr.microsoft.com/mssql/server:2022-latest`) with SQL authentication. Microsoft Entra ID, Graph, Key Vault and Blob Storage were not reachable; placeholder configuration values were used |
+| Database or other backing service | A disposable SQL Server 2022 container (`mcr.microsoft.com/mssql/server:2022-latest`) with SQL authentication, used for the SQL-backed session store below (now superseded by Azure Managed Redis). Microsoft Entra ID, Graph, Key Vault, Blob Storage and a live Redis server were not reachable (Docker Desktop's service would not start when the session store was migrated to Redis); placeholder configuration values were used |
 | Source | Branch `02-cloud-readiness`; the delivered version is the commit at the tip of that branch |
 
 ## Build and unit tests (criteria 2 and 3)
@@ -16,14 +16,16 @@ What was run, with what result, and what was not.
 | Check | Command | Result |
 |---|---|---|
 | Build | `dotnet build RPA.QualityPortal.sln -c Release` (in `RPA.QualityPortal`) | Succeeded: 0 errors, 0 warnings. A direct `Microsoft.Bcl.Cryptography` 10.0.16 reference in both projects overrides the vulnerable 10.0.2 (GHSA-jhxf-6qff-p2jg); `dotnet list package --include-transitive --vulnerable` reports none. Re-run 2026-12-14 with .NET SDK 11.0.101 after the session-store change below; still 0 errors, 0 warnings |
-| Unit tests | `dotnet test RPA.QualityPortal.sln -c Release --no-build` | 430 total: 430 passed, 0 failed, 0 skipped (1 m 24 s). Includes two earlier tests in `OutboundCorrespondenceModelTest.cs` for the null-safe getters, plus 5 new tests in `SessionStoreTests.cs` for the Azure SQL-backed session store (see below) |
+| Unit tests | `dotnet test RPA.QualityPortal.sln -c Release --no-build` | 438 total: 433 passed, 0 failed, 5 skipped (23 s). Includes two earlier tests in `OutboundCorrespondenceModelTest.cs` for the null-safe getters, plus 5 tests in `SessionStoreTests.cs` for the session store (now Azure Managed Redis-backed, see below) that self-skip without a reachable Redis server |
 | Container image | `docker build --target production -t rpa-quality-checks:<version> --build-arg BUILD_VERSION=<version> --build-arg VCS_REF=$(git rev-parse HEAD) --build-arg BUILD_DATE=$(Get-Date -AsUTC -Format s)Z -f Dockerfile .` | **Not completed.** The build stopped at `dotnet restore` inside the container with NU1301 (SSL handshake failure reaching `api.nuget.org`). The Dockerfile maps the three build arguments to `org.opencontainers.image.version`, `revision` and `created`. The full image was not built |
 
-Skipped tests: none. `SessionStoreTests.cs` (5 tests) self-skips with `Assert.Ignore` when the
-`QUALITYPORTAL_TEST_SESSION_CONNECTION` environment variable naming a reachable SQL Server is not set, so the suite
-stays green without Docker; they ran for real for this handover (below).
+Skipped tests: `SessionStoreTests.cs` (5 tests) self-skips with `Assert.Ignore` when the
+`QUALITYPORTAL_TEST_REDIS_CONNECTION` environment variable naming a reachable Redis server is not set, so the suite
+stays green without one; Docker Desktop's service would not start in this authoring session, so they were not run
+against a real Redis server here, unlike the earlier SQL-backed version of this store, which was run against a real
+SQL Server container (see the superseded section below).
 
-## Session store: in-process cache replaced with Azure SQL Database (2026-12-14)
+## Session store: in-process cache replaced with Azure SQL Database (2026-12-14, superseded below)
 
 `SessionStore.cs` previously held the in-progress check-wizard state in `IMemoryCache`, which is lost on restart and
 not shared between Azure Container Apps replicas (L6). It now persists each session's key/value pairs as JSON rows in
@@ -43,6 +45,31 @@ which makes `Auto` write and honour `$type` as intended. Verified empirically (s
 |---|---|---|
 | Round-trip behaviour, isolated from the app | Ad-hoc console program referencing `Newtonsoft.Json` 13.0.4, both before and after the fix | Before: a `List<int>`-bearing object and a `string[]` both deserialized as `JObject`/`JArray`. After (declared type `typeof(object)`): both deserialized back to their original CLR types, and `$type` is present in the JSON |
 | Integration tests against a real SQL Server | `docker run ... mcr.microsoft.com/mssql/server:2022-latest`, then `dotnet test RPA.QualityPortal.sln -c Release --no-build --filter "FullyQualifiedName~SessionStoreTests"` with `QUALITYPORTAL_TEST_SESSION_CONNECTION` set | 5 total: 5 passed, 0 failed (8 s). Covers: a complex object (with a nested list) round-trips to its original CLR type and property values; a value set by one `SessionStore` instance is read back by a second instance for the same session (simulating a replica restart or a different replica); two different sessions do not see each other's values; `Clear()` removes the session's row so a later read returns null; setting a key to null removes only that key, leaving others intact |
+
+## Session store: Azure SQL Database replaced with Azure Managed Redis (TD04) (2026-12-18)
+
+The SQL-backed session store above was an interim fix for L6; it was not the agreed HLD design. The HLD design for
+TD04 (Workflow Session State) is Azure Managed Redis, so `SessionStore.cs` was changed again to persist each
+session's key/value pairs as one JSON blob in Azure Managed Redis via `IDistributedCache`
+(`Microsoft.Extensions.Caching.StackExchangeRedis`), with a sliding 480-minute expiration (matching the previous
+session timeout) instead of SQL rows with a manual purge pass. Production authenticates to Azure Managed Redis with a
+user-assigned managed identity (`Microsoft.Azure.StackExchangeRedis`'s `ConfigureForAzureWithTokenCredentialAsync`),
+never a key or connection string; a local/offline `Redis:ConnectionString` override exists for development and tests
+only. A new `RedisReadinessHealthCheck` pings the cache for the `ready` health check tag, mirroring the existing SQL
+readiness checks.
+
+The explicit declared-type fix for `TypeNameHandling.Auto` described above was retained (still required: `Get`/`Set`
+are still declared as `object`, now over a `Dictionary<string, object>` serialized as a whole rather than one SQL row
+per key).
+
+| Check | Command | Result |
+|---|---|---|
+| Full existing suite, including the config-validation tests the Redis settings now participate in | `dotnet test RPA.QualityPortal.sln -c Release --no-build` | 438 total: 433 passed, 0 failed, 5 skipped. The 5 `SessionStoreTests.cs` skip without `QUALITYPORTAL_TEST_REDIS_CONNECTION`; no other test regressed |
+| `SessionStoreTests.cs` behaviour, against the same `IDistributedCache` contract `RedisCache` implements | `dotnet test ... --filter "FullyQualifiedName~SessionStoreTests"` with the cache temporarily pointed at `MemoryDistributedCache` (`Microsoft.Extensions.Caching.Distributed`) instead of Redis, because Docker Desktop's service would not start in this authoring session (`Start-Service` failed; no local Redis or Azure Managed Redis was reachable here) | 5 total: 5 passed, 0 failed (222 ms). Same coverage as the SQL-backed version above: complex-object round-trip, cross-instance persistence (same cache key, a different `SessionStore` instance), session isolation, `Clear`, and null-`Set` removal. The test file itself still targets a real Redis server (`QUALITYPORTAL_TEST_REDIS_CONNECTION`); this run used the in-memory substitute only to verify the logic once, then the file was reverted to the Redis-only version before commit |
+
+**Not verified here:** a live Azure Managed Redis instance, its managed-identity authentication path
+(`ConfigureForAzureWithTokenCredentialAsync`), and the `RedisReadinessHealthCheck` against a real cache. See
+[known-limitations.md](./known-limitations.md) L6 and [integrations.md](./integrations.md).
 | Same filter, no database configured | `dotnet test ... --filter "FullyQualifiedName~SessionStoreTests"` with the environment variable unset | 5 total: 5 skipped, 0 failed — confirms the tests do not break a build/CI run without Docker or a reachable SQL Server |
 
 Not run here: a real Azure Container Apps replica restart or rolling update against this store (see

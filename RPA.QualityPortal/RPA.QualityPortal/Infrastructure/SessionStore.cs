@@ -1,13 +1,13 @@
 using System.Collections.Concurrent;
-using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Caching.Distributed;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
 
 namespace RPA.QualityPortal.Infrastructure
 {
     // Server-side store for objects that span several requests of one user's browser session
-    // (replaces ASP.NET's InProc Session). Entries are persisted in Azure SQL Database so the
-    // session survives restarts and is shared by every instance of the app.
+    // (replaces ASP.NET's InProc Session). TD04 (Workflow Session State): entries are persisted in
+    // Azure Managed Redis so the session survives restarts and is shared by every instance of the app.
     public interface ISessionStore
     {
         object Get(string key);
@@ -19,17 +19,13 @@ namespace RPA.QualityPortal.Infrastructure
 
     public class SessionStore : ISessionStore
     {
-        // The old web.config used a session timeout of 480 minutes
+        // The old web.config used a session timeout of 480 minutes; Redis renews this window (sliding)
+        // on every read or write instead of needing a separate purge pass.
         private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(480);
         private const string CookieName = ".QualityPortal.Session";
+        private const string CacheKeyPrefix = "qualityportal:session:";
 
         private const string ItemsKey = ".QualityPortal.SessionState";
-
-        // Expired rows are purged opportunistically; at most once per interval per instance
-        private static readonly TimeSpan PurgeInterval = TimeSpan.FromMinutes(15);
-        private static DateTime nextPurgeUtc = DateTime.MinValue;
-        private static volatile bool schemaReady;
-        private static readonly object SchemaLock = new object();
 
         private static readonly JsonSerializerSettings SerializerSettings = new JsonSerializerSettings
         {
@@ -41,13 +37,12 @@ namespace RPA.QualityPortal.Infrastructure
         };
 
         private readonly IHttpContextAccessor httpContextAccessor;
-        private readonly string connectionString;
+        private readonly IDistributedCache cache;
 
-        public SessionStore(IHttpContextAccessor httpContextAccessor, IConfiguration configuration)
+        public SessionStore(IHttpContextAccessor httpContextAccessor, IDistributedCache cache)
         {
             this.httpContextAccessor = httpContextAccessor;
-            connectionString = configuration.GetConnectionString("QualityContext")
-                ?? throw new InvalidOperationException("ConnectionStrings:QualityContext is required for the session store.");
+            this.cache = cache;
         }
 
         public object Get(string key)
@@ -64,13 +59,13 @@ namespace RPA.QualityPortal.Infrastructure
             if (value == null)
             {
                 state.Values.TryRemove(key, out _);
-                Delete(state.SessionId, key);
             }
             else
             {
                 state.Values[key] = value;
-                Upsert(state.SessionId, key, value);
             }
+
+            Save(state);
         }
 
         public void Clear()
@@ -83,7 +78,7 @@ namespace RPA.QualityPortal.Infrastructure
             }
 
             state.Values.Clear();
-            Delete(state.SessionId, null);
+            cache.Remove(CacheKey(state.SessionId));
         }
 
         private SessionState State(bool create)
@@ -124,14 +119,12 @@ namespace RPA.QualityPortal.Infrastructure
                 context.Items[CookieName] = sessionId;
             }
 
-            EnsureSchema();
-
             var state = new SessionState(sessionId, Load(sessionId));
             context.Items[ItemsKey] = state;
 
             // Objects are handed out by reference and callers may mutate them after Get,
             // so the loaded entries are written back when the request finishes.
-            context.Response.RegisterForDispose(new FlushOnDispose(() => Flush(state)));
+            context.Response.RegisterForDispose(new FlushOnDispose(() => Save(state)));
 
             return state;
         }
@@ -144,157 +137,52 @@ namespace RPA.QualityPortal.Infrastructure
         private ConcurrentDictionary<string, object> Load(string sessionId)
         {
             var values = new ConcurrentDictionary<string, object>();
+            var json = cache.GetString(CacheKey(sessionId));
 
-            using var connection = new SqlConnection(connectionString);
-            connection.Open();
-
-            using (var command = connection.CreateCommand())
+            if (string.IsNullOrEmpty(json))
             {
-                command.CommandText = @"
-                    UPDATE dbo.SessionStore SET ExpiresAtUtc = @expires
-                    WHERE SessionId = @id AND ExpiresAtUtc > @now;
+                return values;
+            }
 
-                    SELECT [Key], [Value] FROM dbo.SessionStore
-                    WHERE SessionId = @id AND ExpiresAtUtc > @now;";
-                command.Parameters.AddWithValue("@id", sessionId);
-                command.Parameters.AddWithValue("@now", DateTime.UtcNow);
-                command.Parameters.AddWithValue("@expires", DateTime.UtcNow.Add(Timeout));
+            try
+            {
+                var stored = JsonConvert.DeserializeObject<Dictionary<string, object>>(json, SerializerSettings);
 
-                using var reader = command.ExecuteReader();
-
-                while (reader.Read())
+                if (stored != null)
                 {
-                    try
+                    foreach (var pair in stored)
                     {
-                        // The declared type must be passed explicitly as object: TypeNameHandling.Auto
-                        // only embeds/reads back $type when the declared type differs from the actual
-                        // type, and Get/Set are both declared as object.
-                        var value = JsonConvert.DeserializeObject(reader.GetString(1), typeof(object), SerializerSettings);
-
-                        if (value != null)
+                        if (pair.Value != null)
                         {
-                            values[reader.GetString(0)] = value;
+                            values[pair.Key] = pair.Value;
                         }
-                    }
-                    catch (JsonException)
-                    {
-                        // An entry written by an incompatible build is treated as absent
                     }
                 }
             }
-
-            PurgeExpired(connection);
+            catch (JsonException)
+            {
+                // An entry written by an incompatible build is treated as absent
+            }
 
             return values;
         }
 
-        private void Flush(SessionState state)
+        private void Save(SessionState state)
         {
-            foreach (var pair in state.Values)
+            var cacheKey = CacheKey(state.SessionId);
+
+            if (state.Values.IsEmpty)
             {
-                Upsert(state.SessionId, pair.Key, pair.Value);
-            }
-        }
-
-        private void Upsert(string sessionId, string key, object value)
-        {
-            // See the matching comment in Load: the declared type must be object so
-            // TypeNameHandling.Auto actually writes $type for non-primitive values.
-            var json = JsonConvert.SerializeObject(value, typeof(object), Formatting.None, SerializerSettings);
-
-            using var connection = new SqlConnection(connectionString);
-            connection.Open();
-
-            using var command = connection.CreateCommand();
-            command.CommandText = @"
-                MERGE dbo.SessionStore WITH (HOLDLOCK) AS target
-                USING (SELECT @id AS SessionId, @key AS [Key]) AS source
-                    ON target.SessionId = source.SessionId AND target.[Key] = source.[Key]
-                WHEN MATCHED THEN
-                    UPDATE SET [Value] = @value, ExpiresAtUtc = @expires
-                WHEN NOT MATCHED THEN
-                    INSERT (SessionId, [Key], [Value], ExpiresAtUtc)
-                    VALUES (@id, @key, @value, @expires);";
-            command.Parameters.AddWithValue("@id", sessionId);
-            command.Parameters.AddWithValue("@key", key);
-            command.Parameters.AddWithValue("@value", json);
-            command.Parameters.AddWithValue("@expires", DateTime.UtcNow.Add(Timeout));
-            command.ExecuteNonQuery();
-        }
-
-        private void Delete(string sessionId, string key)
-        {
-            using var connection = new SqlConnection(connectionString);
-            connection.Open();
-
-            using var command = connection.CreateCommand();
-            command.CommandText = key == null
-                ? "DELETE FROM dbo.SessionStore WHERE SessionId = @id"
-                : "DELETE FROM dbo.SessionStore WHERE SessionId = @id AND [Key] = @key";
-            command.Parameters.AddWithValue("@id", sessionId);
-
-            if (key != null)
-            {
-                command.Parameters.AddWithValue("@key", key);
-            }
-
-            command.ExecuteNonQuery();
-        }
-
-        private static void PurgeExpired(SqlConnection connection)
-        {
-            var now = DateTime.UtcNow;
-
-            if (now < nextPurgeUtc)
-            {
+                cache.Remove(cacheKey);
                 return;
             }
 
-            nextPurgeUtc = now.Add(PurgeInterval);
+            var json = JsonConvert.SerializeObject(new Dictionary<string, object>(state.Values), SerializerSettings);
 
-            using var command = connection.CreateCommand();
-            command.CommandText = "DELETE FROM dbo.SessionStore WHERE ExpiresAtUtc <= @now";
-            command.Parameters.AddWithValue("@now", now);
-            command.ExecuteNonQuery();
+            cache.SetString(cacheKey, json, new DistributedCacheEntryOptions { SlidingExpiration = Timeout });
         }
 
-        // Creates the table on first use so no separate migration step is needed
-        private void EnsureSchema()
-        {
-            if (schemaReady)
-            {
-                return;
-            }
-
-            lock (SchemaLock)
-            {
-                if (schemaReady)
-                {
-                    return;
-                }
-
-                using var connection = new SqlConnection(connectionString);
-                connection.Open();
-
-                using var command = connection.CreateCommand();
-                command.CommandText = @"
-                    IF OBJECT_ID(N'dbo.SessionStore', N'U') IS NULL
-                    BEGIN
-                        CREATE TABLE dbo.SessionStore
-                        (
-                            SessionId    CHAR(32)       NOT NULL,
-                            [Key]        NVARCHAR(200)  NOT NULL,
-                            [Value]      NVARCHAR(MAX)  NOT NULL,
-                            ExpiresAtUtc DATETIME2(0)   NOT NULL,
-                            CONSTRAINT PK_SessionStore PRIMARY KEY CLUSTERED (SessionId, [Key])
-                        );
-                        CREATE INDEX IX_SessionStore_ExpiresAtUtc ON dbo.SessionStore (ExpiresAtUtc);
-                    END";
-                command.ExecuteNonQuery();
-
-                schemaReady = true;
-            }
-        }
+        private static string CacheKey(string sessionId) => CacheKeyPrefix + sessionId;
 
         private sealed class SessionState
         {
@@ -321,7 +209,7 @@ namespace RPA.QualityPortal.Infrastructure
             public void Dispose() => flush();
         }
 
-        // Session data comes from a database, so only application and BCL types may be materialised
+        // Session data comes from the cache, so only application and BCL types may be materialised
         private sealed class SessionSerializationBinder : DefaultSerializationBinder
         {
             public override Type BindToType(string assemblyName, string typeName)
