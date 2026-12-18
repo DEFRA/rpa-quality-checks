@@ -21,8 +21,9 @@ the application. No application starts after the foundation.
 | Key Vault | RBAC authorization, public access disabled, purge protection on. Holds the configuration secrets and the `data-protection` wrapping key. Runtime has `Key Vault Secrets User`. |
 | Storage account (private) | Container `data-protection` holds the shared key ring (`keys.xml`). Runtime has `Storage Blob Data Contributor`. |
 | Azure SQL server and `QualityContext` database | General Purpose serverless Gen5, public access disabled, mixed-mode authentication (`azureADOnlyAuthentication: false`). The Entra administrator is for DBAs, not the runtime. |
+| Azure Managed Redis (`redis<globalStem>`) | TD04 (Workflow Session State). Public access disabled; Microsoft Entra authentication only (`accessKeysAuthentication: Disabled`); runtime identity holds the `default` access policy via an access-policy assignment, not an Azure RBAC role. SKU and high-availability are explicit deployment parameters (`redisSkuName`, `redisHighAvailability`; see [infrastructure guide](../infra/README.md)) - no default is baked in. |
 | Log Analytics, Application Insights, private link scope and endpoint | Public ingestion and query disabled. Runtime has `Monitoring Metrics Publisher` on the component. |
-| Private endpoints and private DNS | SQL, Key Vault and Blob are reached privately. |
+| Private endpoints and private DNS | SQL, Key Vault, Blob and Redis are reached privately. |
 
 `PeopleContext` (the staff-number to name lookup) is a separate, externally owned database. The templates do not create
 it or grant access to it; only the name of a Key Vault secret holding its connection string is supplied.
@@ -53,7 +54,7 @@ except the secret values, which are Key Vault secret references resolved by ACA 
 | `ConnectionStrings__PeopleContext` | Key Vault secret named by `peopleConnectionStringSecretName` |
 | `Mail__Enabled`, `Mail__ManagedIdentityClientId`, `Mail__SenderMailbox` | `mailEnabled` (default `false`); the identity's client ID; `mailSenderMailbox` |
 | `DataProtection__Enabled`, `__BlobUri`, `__KeyIdentifier`, `__ApplicationName`, `__ManagedIdentityClientId` | `true`; the key-ring blob; the versionless `data-protection` key; `<prefix>-<env>`; the identity's client ID |
-| `Redis__HostName`, `__Port`, `__ManagedIdentityClientId` | ⚠ **Not yet set by `app.bicep`.** TD04 (Workflow Session State): the session store now requires Azure Managed Redis, authenticated with the runtime identity (never a key). `app.bicep` does not yet provision the cache, grant it the identity's data-access RBAC, or set these three values — that infra work remains open (known-limitations.md L6/L7). Until it is done, deploying `app.bicep` as-is fails start-up with `Redis:HostName must identify the Azure Managed Redis endpoint.` |
+| `Redis__HostName`, `__Port`, `__ManagedIdentityClientId` | TD04 (Workflow Session State): `redis.outputs.hostName`/`redis.outputs.port` from `main.bicep` via the `redis` existing-resource lookup in `app.bicep`; the identity's client ID. Authenticated with Microsoft Entra ID only - no access key leaves `main.bicep`. |
 | `APPLICATIONINSIGHTS_CONNECTION_STRING`, `Telemetry__ManagedIdentityClientId` | The Application Insights component; the identity's client ID |
 | `ReverseProxy__KnownIPNetworks__0`, `HttpsRedirection__HttpsPort`, `AllowedHosts` | The ACA subnet CIDR; `443`; the application host name |
 | `ASPNETCORE_ENVIRONMENT`, `ASPNETCORE_HTTP_PORTS`, `OTEL_SERVICE_NAME` | `Production`; `8080`; `rpa-quality-checks` |
@@ -203,7 +204,7 @@ Run after `app.bicep`. Items marked (A) come from the infrastructure guide's lis
 | Sign-in loop or failure at `/Account/AuthenticationFailed` | Redirect URI mismatch, wrong tenant, missing or non-staff-number audit claim, or wrong client secret. Look for `AuthenticationRejected` events with `IDENTITY_CONTRACT_REJECTED` or `OIDC_REMOTE_FAILURE`. |
 | 403 on a page after sign-in | Role missing or role value differs in case or spelling from `Authorization__*Role`. Remember a new assignment needs a new sign-in. |
 | Users signed out or antiforgery errors after scaling or a restart | Key ring not shared, or a different `ApplicationName`. Confirm Data Protection settings; keep one replica until the wizard session issue is resolved. |
-| A check in progress disappears | If start-up logs show `Redis:HostName must identify the Azure Managed Redis endpoint.`, the cache isn't provisioned yet (L6/L7) and the app won't start at all — see above. Once Redis is configured, confirm the identity has its data-access role and that the cache is reachable from the ACA subnet. |
+| A check in progress disappears | If start-up logs show `Redis:HostName must identify the Azure Managed Redis endpoint.`, both `redisSkuName` and `redisHighAvailability` were not supplied (no default - see [infrastructure guide](../infra/README.md)), or the cache resource failed to deploy. Otherwise confirm the identity's access-policy assignment on the `default` database and that the cache is reachable from the ACA subnet (private endpoint, DNS zone `privatelink.redis.azure.net`). |
 | Key bootstrap fails with `ForbiddenByConnection` or a CLI error | The host is not on the private network, or the operator lacks Key Vault Crypto Officer. Do not open the vault. |
 | Image pull or secret resolution fails | Role propagation not complete, or the secret name is wrong. Verify `AcrPull` and `Key Vault Secrets User`, then retry. |
 | Mail not arriving | `Mail__Enabled` is not `true` (a warning is logged and nothing is sent), or Exchange authorisation is missing. HTTP 202 only means accepted. A failed send is not retried. |
@@ -224,7 +225,7 @@ From the [validation record](./handover/validation.md), [integrations](./handove
 - Real Entra sign-in, role-based access with real tokens, and the emitted staff-number claim.
 - Azure SQL with real credentials, the `PeopleContext` lookup, and real existing databases.
 - Key Vault, Blob key ring, Graph mail (disabled by default), Application Insights and private link.
-- Azure Managed Redis (TD04 session store): no live cache, managed-identity authentication, or infra provisioning (L6/L7).
+- Azure Managed Redis (TD04 session store): the Bicep compiles and the data-access policy assignment is in place, but no live cache has been deployed, so Microsoft Entra authentication against a real Redis instance has not been exercised here (L6).
 - The Bank Account wizard end to end, and any completed Outbound Correspondence check (L4).
 - Running more than one replica. Keep `minReplicas` and `maxReplicas` at 1.
 - The accessibility result: WCAG 2.2 AA not met (36 of 55 criteria); see [docs\accessibility](./accessibility/README.md).

@@ -110,9 +110,11 @@ Every input is required; none selects a region or production sizing for you.
 | `sqlMinVcores`, `sqlMaxVcores`, `sqlMaxSizeGiB` | Explicit GP serverless Gen5 min/max/storage; fractional minimum is a string. Auto-pause is disabled (`-1`); minimum compute remains billed when idle. Confirm actual regional SKU limits. |
 | `sqlZoneRedundant`, `sqlBackupRedundancy` | Explicit zone and Local/Zone/Geo/GeoZone backup choices. They do not establish an RPO/RTO or create a secondary server. |
 | `sqlPointInTimeRetentionDays`, `sqlLongTermRetention` | Explicit PITR and LTR policy. LTR includes ISO durations for weekly/monthly/yearly retention and weekOfYear. Zero durations mean no LTR **only if the owner explicitly selects them**. |
+| `redisSkuName` | TD04 (Workflow Session State): explicit Azure Managed Redis SKU, no default per this template's policy. The exact throughput/CPU/RAM requirement was not known at authoring time; **`Balanced_B0`** (the smallest, lowest-cost Balanced tier) is the recommended minimum-viable starting point for a session-state cache. Change and redeploy this one parameter later, independent of every other resource, once real load and object sizes are known - see the full allowed-value list in `main.bicep`. |
+| `redisHighAvailability` | Explicit `Enabled`/`Disabled` data-replication choice for the cache. `Enabled` (recommended) means a single-node failure does not force every active workflow session to re-authenticate. `Disabled` only for a cost-minimised non-production deployment. |
 
-This creates one ACA environment, SQL server/database and key-ring account,
-not a multi-region failover topology. If the eventual RPO/RTO/compliance
+This creates one ACA environment, SQL server/database, key-ring account and
+Azure Managed Redis cache, not a multi-region failover topology. If the eventual RPO/RTO/compliance
 requirements need geo-replicas, secondary compute, customer-managed database
 encryption or another topology, extend/review the templates before deployment.
 No paired region, recovery strategy, monthly ceiling or legal scope is assumed.
@@ -336,10 +338,10 @@ rollback. Do not delete the vault/storage/identity to retry activation.
 
 AVM versions are explicit in source and restored from Microsoft Container
 Registry: identity 0.6.0; VNet 0.10.2; Log Analytics 0.16.1; Application Insights
-0.8.0; ACR 0.13.1; Key Vault 0.14.2; Storage 0.33.1; SQL 0.22.1; ACA environment
-0.16.0; ACA application 0.23.0. The private endpoint/DNS helper and NSG
-resources use native Bicep for their small, explicit contracts. AVM usage
-telemetry is disabled.
+0.8.0; ACR 0.13.1; Key Vault 0.14.2; Storage 0.33.1; SQL 0.22.1; Redis Enterprise
+(Azure Managed Redis) 0.6.0; ACA environment 0.16.0; ACA application 0.23.0. The
+private endpoint/DNS helper and NSG resources use native Bicep for their small,
+explicit contracts. AVM usage telemetry is disabled.
 
 AVM secure internal outputs may include platform keys; this handoff never
 re-exports, prints or uses storage keys for application authentication.

@@ -162,6 +162,16 @@ resource storage 'Microsoft.Storage/storageAccounts@2025-01-01' existing = {
   name: 'st${globalStem}'
 }
 
+// TD04 (Workflow Session State): the SessionStore authenticates with the runtime managed identity
+// via the Microsoft Entra access-policy assignment created in main.bicep; no access key is used.
+resource redis 'Microsoft.Cache/redisEnterprise@2025-04-01' existing = {
+  name: 'redis${globalStem}'
+
+  resource database 'databases@2025-04-01' existing = {
+    name: 'default'
+  }
+}
+
 resource insights 'Microsoft.Insights/components@2020-02-02' existing = {
   name: '${stem}-insights'
 }
@@ -256,6 +266,9 @@ module application 'br/public:avm/res/app/container-app:0.23.0' = {
           { name: 'DataProtection__KeyIdentifier', value: '${vault.properties.vaultUri}keys/data-protection' }
           { name: 'DataProtection__ApplicationName', value: stem }
           { name: 'DataProtection__ManagedIdentityClientId', value: identity.properties.clientId }
+          { name: 'Redis__HostName', value: redis.properties.hostName }
+          { name: 'Redis__Port', value: string(redis::database.properties.port) }
+          { name: 'Redis__ManagedIdentityClientId', value: identity.properties.clientId }
           { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: insights.properties.ConnectionString }
           { name: 'Telemetry__ManagedIdentityClientId', value: identity.properties.clientId }
           { name: 'OTEL_SERVICE_NAME', value: 'rpa-quality-checks' }

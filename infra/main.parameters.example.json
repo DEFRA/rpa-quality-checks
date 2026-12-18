@@ -37,6 +37,8 @@
         "yearlyRetention": null,
         "weekOfYear": null
       }
-    }
+    },
+    "redisSkuName": { "value": null },
+    "redisHighAvailability": { "value": null }
   }
 }

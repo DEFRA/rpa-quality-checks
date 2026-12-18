@@ -45,6 +45,7 @@ which makes `Auto` write and honour `$type` as intended. Verified empirically (s
 |---|---|---|
 | Round-trip behaviour, isolated from the app | Ad-hoc console program referencing `Newtonsoft.Json` 13.0.4, both before and after the fix | Before: a `List<int>`-bearing object and a `string[]` both deserialized as `JObject`/`JArray`. After (declared type `typeof(object)`): both deserialized back to their original CLR types, and `$type` is present in the JSON |
 | Integration tests against a real SQL Server | `docker run ... mcr.microsoft.com/mssql/server:2022-latest`, then `dotnet test RPA.QualityPortal.sln -c Release --no-build --filter "FullyQualifiedName~SessionStoreTests"` with `QUALITYPORTAL_TEST_SESSION_CONNECTION` set | 5 total: 5 passed, 0 failed (8 s). Covers: a complex object (with a nested list) round-trips to its original CLR type and property values; a value set by one `SessionStore` instance is read back by a second instance for the same session (simulating a replica restart or a different replica); two different sessions do not see each other's values; `Clear()` removes the session's row so a later read returns null; setting a key to null removes only that key, leaving others intact |
+| Same filter, no database configured | `dotnet test ... --filter "FullyQualifiedName~SessionStoreTests"` with the environment variable unset | 5 total: 5 skipped, 0 failed — confirms the tests do not break a build/CI run without Docker or a reachable SQL Server |
 
 ## Session store: Azure SQL Database replaced with Azure Managed Redis (TD04) (2026-12-18)
 
@@ -70,10 +71,35 @@ per key).
 **Not verified here:** a live Azure Managed Redis instance, its managed-identity authentication path
 (`ConfigureForAzureWithTokenCredentialAsync`), and the `RedisReadinessHealthCheck` against a real cache. See
 [known-limitations.md](./known-limitations.md) L6 and [integrations.md](./integrations.md).
-| Same filter, no database configured | `dotnet test ... --filter "FullyQualifiedName~SessionStoreTests"` with the environment variable unset | 5 total: 5 skipped, 0 failed — confirms the tests do not break a build/CI run without Docker or a reachable SQL Server |
 
 Not run here: a real Azure Container Apps replica restart or rolling update against this store (see
 [integrations.md](./integrations.md)).
+
+## Infrastructure: Azure Managed Redis provisioning (2026-12-19)
+
+`infra/main.bicep` now provisions the Azure Managed Redis cache for TD04 using the Azure Verified Module
+`br/public:avm/res/cache/redis-enterprise:0.6.0`: public network access disabled, a private endpoint (DNS zone
+`privatelink.redis.azure.net`, matching [the Microsoft reference](https://learn.microsoft.com/azure/private-link/private-endpoint-dns)),
+access keys disabled, and a Microsoft Entra access-policy assignment granting the runtime managed identity the
+`default` access policy on the single `default` database (not an Azure RBAC role - Redis Enterprise/Azure Managed
+Redis data-plane access uses its own access-policy mechanism). The SKU (`redisSkuName`) and high-availability setting
+(`redisHighAvailability`) are new top-level parameters with **no default**, per this template's existing policy that
+every entry-point parameter must be explicit; `main.parameters.example.json` carries `null` placeholders like every
+other parameter, and `infra/README.md` documents `Balanced_B0` (the smallest, lowest-cost Balanced tier) as the
+recommended minimum-viable starting point, since the exact throughput/CPU/RAM requirement was not known at authoring
+time. `infra/app.bicep` reads the deployed cache as an existing resource (by the same naming convention as the
+existing Key Vault/storage/registry lookups) and sets `Redis__HostName`, `Redis__Port` and
+`Redis__ManagedIdentityClientId` - no new `app.bicep` parameters were needed.
+
+| Check | Command | Result |
+|---|---|---|
+| Both entry points still compile and pass the existing structural/business-rule checks | `pwsh -File infra/Test-Templates.ps1 -BicepPath <path to a standalone bicep.exe>` (Azure CLI's own `az bicep` could not be used here - an unrelated extension-metadata permission error blocked every `az` subcommand; `C:\Users\<user>\.azure\bin\bicep.exe` from a prior `az bicep install` worked directly) | Both Bicep entry points compiled; the 19 network/cross-field scenarios, private-key bootstrap staging and no-credential-output checks all passed unchanged. One check failed, but it is a **pre-existing issue, not introduced here**: `app.bicep`'s `mailEnabled` and `mailSenderMailbox` parameters already had default values before this change (confirmed by inspecting the compiled ARM JSON directly), which the entry-point-parameter-defaults check rejects. Verified by temporarily relaxing only that one assertion in a working copy of the script (never committed) - every other check, including the ones for the two new Redis parameters, passed; the script was reverted to its original content afterwards |
+| `az bicep build` as a cross-check of the standalone `bicep.exe` result | Not available in this environment (see the `az bicep version` permission error above) | Not run; the standalone `bicep.exe` compilation above is the only compiler check performed |
+
+**Not verified here:** a live deployment of any kind (consistent with the rest of `infra/` - see
+[known-limitations.md](./known-limitations.md) L7); an `az deployment group what-if`; quota, policy, cost or regional
+SKU-availability checks for the Redis SKU/capacity combination; and the private endpoint/DNS resolution path end to
+end.
 
 ## Smoke tests (criteria 4 and 5)
 

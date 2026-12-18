@@ -101,6 +101,59 @@ param sqlLongTermRetention {
   weekOfYear: int
 }
 
+@allowed([
+  'Balanced_B0'
+  'Balanced_B1'
+  'Balanced_B3'
+  'Balanced_B5'
+  'Balanced_B10'
+  'Balanced_B20'
+  'Balanced_B50'
+  'Balanced_B100'
+  'Balanced_B150'
+  'Balanced_B250'
+  'Balanced_B350'
+  'Balanced_B500'
+  'Balanced_B700'
+  'Balanced_B1000'
+  'ComputeOptimized_X3'
+  'ComputeOptimized_X5'
+  'ComputeOptimized_X10'
+  'ComputeOptimized_X20'
+  'ComputeOptimized_X50'
+  'ComputeOptimized_X100'
+  'ComputeOptimized_X150'
+  'ComputeOptimized_X250'
+  'ComputeOptimized_X350'
+  'ComputeOptimized_X500'
+  'ComputeOptimized_X700'
+  'FlashOptimized_A250'
+  'FlashOptimized_A500'
+  'FlashOptimized_A700'
+  'FlashOptimized_A1000'
+  'FlashOptimized_A1500'
+  'FlashOptimized_A2000'
+  'FlashOptimized_A4500'
+  'MemoryOptimized_M10'
+  'MemoryOptimized_M20'
+  'MemoryOptimized_M50'
+  'MemoryOptimized_M100'
+  'MemoryOptimized_M150'
+  'MemoryOptimized_M250'
+  'MemoryOptimized_M350'
+  'MemoryOptimized_M500'
+  'MemoryOptimized_M700'
+  'MemoryOptimized_M1000'
+  'MemoryOptimized_M1500'
+  'MemoryOptimized_M2000'
+])
+@description('TD04 (Workflow Session State): Azure Managed Redis SKU, explicit per this template\'s no-silent-defaults policy. The exact throughput/CPU/RAM requirement was not known at authoring time; \'Balanced_B0\' (the smallest, lowest-cost Balanced tier) is the recommended minimum-viable starting point for a session-state cache (see infra/README.md) - size up once real load and object sizes are known. This parameter can be changed and redeployed later without recreating other resources.')
+param redisSkuName string
+
+@allowed(['Enabled', 'Disabled'])
+@description('Azure Managed Redis data replication for high availability. \'Enabled\' (recommended) means a single-node failure does not force every active workflow session to re-authenticate; \'Disabled\' only for a cost-minimised non-production deployment. Ignored for non-Balanced/ComputeOptimized/FlashOptimized/MemoryOptimized SKUs.')
+param redisHighAvailability string
+
 var stem = '${prefix}-${environmentName}'
 var globalStem = '${prefix}${environmentName}${uniqueString(resourceGroup().id, prefix, environmentName)}'
 var keyRingContainerName = 'data-protection'
@@ -399,6 +452,35 @@ module sql 'br/public:avm/res/sql/server:0.22.1' = {
   }
 }
 
+// TD04 (Workflow Session State): the agreed HLD design for the in-progress check-wizard session
+// store (see RPA.QualityPortal/Infrastructure/SessionStore.cs). Authenticated with the runtime
+// managed identity via a Microsoft Entra access-policy assignment (accessKeysAuthentication is
+// disabled), never an access key. The 'default' access policy grants the identity full read/write
+// access to the single 'default' database created below.
+module redis 'br/public:avm/res/cache/redis-enterprise:0.6.0' = {
+  name: '${stem}-redis'
+  params: {
+    name: 'redis${globalStem}'
+    location: location
+    tags: tags
+    enableTelemetry: false
+    skuName: redisSkuName
+    highAvailability: redisHighAvailability
+    minimumTlsVersion: '1.2'
+    publicNetworkAccess: 'Disabled'
+    database: {
+      accessKeysAuthentication: 'Disabled'
+      clientProtocol: 'Encrypted'
+      accessPolicyAssignments: [
+        {
+          userObjectId: identity.outputs.principalId
+          accessPolicyName: 'default'
+        }
+      ]
+    }
+  }
+}
+
 var privateServices = [
   {
     name: 'sql'
@@ -424,6 +506,12 @@ var privateServices = [
     groupId: 'registry'
     zone: 'privatelink.azurecr.io'
   }
+  {
+    name: 'redis'
+    id: resourceId('Microsoft.Cache/redisEnterprise', 'redis${globalStem}')
+    groupId: 'redisEnterprise'
+    zone: 'privatelink.redis.azure.net'
+  }
 ]
 
 module privateConnections 'modules/private-endpoint.bicep' = [
@@ -439,7 +527,7 @@ module privateConnections 'modules/private-endpoint.bicep' = [
       vnetResourceId: network.outputs.resourceId
       subnetResourceId: '${network.outputs.resourceId}/subnets/private-endpoints'
     }
-    dependsOn: [sql, vault, storage, registry]
+    dependsOn: [sql, vault, storage, registry, redis]
   }
 ]
 
@@ -581,6 +669,9 @@ output dataProtectionKeyBootstrap object = {
 output sqlServerName string = sql.outputs.name
 output sqlServerHost string = sql.outputs.fullyQualifiedDomainName
 output sqlDatabaseName string = databaseName
+output redisName string = redis.outputs.name
+output redisHostName string = redis.outputs.hostName
+output redisPort int = redis.outputs.port
 output applicationInsightsResourceId string = insights.outputs.resourceId
 output logAnalyticsResourceId string = logs.outputs.resourceId
 output amplsResourceId string = monitorScope.outputs.resourceId
