@@ -194,6 +194,10 @@ namespace RPA.QualityPortal.Controllers
                         outboundCorrespondenceReCheck.EmailNotifications = false;
                     }
 
+                    // The hidden CheckId echoes the parent's route value; a recheck is a new Check row.
+                    outboundCorrespondenceReCheck.CheckId = 0;
+                    outboundCorrespondenceReCheck.OutboundCorrespondenceId = CheckId;
+
                     outboundCorrespondenceService.SaveOutboundCorrespondenceReCheck(outboundCorrespondenceReCheck, qaList);
 
                     if (outboundCorrespondenceReCheck.EmailNotifications == true)

@@ -62,12 +62,11 @@ namespace RPA.QualityPortal.Controllers.BankAccount
 
             BankAccountReCheck bankAccountReCheck = new BankAccountReCheck(CheckId);
 
-            QuestionAnswerList qaListExisting = this.Session["CreateBankRecheckQuestions"] as QuestionAnswerList;
-            BankAccountCheck bankAccount = db.BankAccounts.Where(x => x.CheckId == CheckId).FirstOrDefault();
+            QuestionAnswerList qaListExisting = this.Session["CreateBankReCheckQuestions"] as QuestionAnswerList;
 
             if (qaListExisting == null)
             {
-                CreateListReCheckQuestions();
+                return CreateListReCheckQuestions();
             }
 
             return View(qaListExisting);
@@ -181,6 +180,10 @@ namespace RPA.QualityPortal.Controllers.BankAccount
 
                     qaList.QCResult = result;
 
+                    // The hidden CheckId echoes the parent's route value; a recheck is a new Check row.
+                    bankAccountReCheck.CheckId = 0;
+                    bankAccountReCheck.BankAccountId = CheckId;
+
                     bankAccountService.SaveBankAccountReCheck(bankAccountReCheck, qaList);
 
                     Session.Clear();
@@ -212,6 +215,7 @@ namespace RPA.QualityPortal.Controllers.BankAccount
             QuestionAnswerList qaListExisting = this.Session["EditBankReCheckQuestions"] as QuestionAnswerList;
 
             ViewBag.CheckId = ReCheckId;
+            ViewBag.AnswerOptions = ListHelper.YesNo();
 
             if (qaListExisting == null)
             {

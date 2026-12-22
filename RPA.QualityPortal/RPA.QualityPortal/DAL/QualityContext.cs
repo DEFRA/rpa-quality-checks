@@ -71,6 +71,8 @@ namespace RPA.QualityPortal.DAL
             modelBuilder.Entity<BankAccountReCheck>().ToTable("BankAccountReCheck");
 
             modelBuilder.Entity<CheckQuestion>().HasKey(x => new { x.CheckTypeId, x.QuestionId });
+            // EF6 lazy-loaded Question; the views and answer service read it directly.
+            modelBuilder.Entity<CheckQuestion>().Navigation(x => x.Question).AutoInclude();
 
             // Audit has no FK property; EF6 named the shadow FK column Navigation_KeyName.
             modelBuilder.Entity<Audit>()
